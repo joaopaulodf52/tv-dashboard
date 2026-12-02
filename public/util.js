@@ -38,14 +38,14 @@
 
   // Proxy de dashboards: um link do sistema configurado (ex.: https://grafana2.../d/abc?kiosk) passa a abrir
   // pela porta do proxy no mesmo servidor do painel, mantendo caminho, busca e #. Outros links nao mudam.
-  // proxies: [{destino: "https://host", porta: 3001, publico: "https://host-tv" | null}] (de /api/info)
+  // proxies: [{destino, porta, host, publico}] (de /api/info): publico > nome na porta compartilhada > porta propria
   function viaProxy(url, proxies, loc) {
     if (!proxies || !proxies.length) return url;
     let u;
     try { u = new URL(url); } catch { return url; }
-    const p = proxies.find(x => x.destino === u.origin);
+    const p = proxies.find(x => x.destino === u.origin || (x.enderecos || []).includes(u.origin));
     if (!p) return url;
-    const base = p.publico || `${loc.protocol}//${loc.hostname}:${p.porta}`;
+    const base = p.publico || (p.host ? `${loc.protocol}//${p.host}` : `${loc.protocol}//${loc.hostname}:${p.porta}`);
     return base + u.pathname + u.search + u.hash;
   }
 

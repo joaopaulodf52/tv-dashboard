@@ -1,26 +1,37 @@
-// Proxy de dashboards: cada sistema configurado ganha uma porta propria que repassa TUDO para ele.
+// Proxy de dashboards (Grafana e outros sistemas) para as TVs do GTI-UIT.
+//
 // Para que serve: sistemas que nao abrem dentro de outra pagina (X-Frame-Options / CSP frame-ancestors)
 // ou cujo login nao se mantem no iframe (cookie SameSite) passam a abrir no painel como se fossem do
-// mesmo site. Porta propria (e nao um subcaminho /grafana/) porque Grafana, Zabbix etc. usam caminhos
-// absolutos (/public/..., /api/...): com a raiz inteira repassada nada precisa ser reescrito no HTML.
+// mesmo site. Repassa a raiz inteira do sistema (e nao um subcaminho /grafana/): Grafana, Zabbix etc. usam
+// caminhos absolutos (/public/..., /api/...) e nada precisa ser reescrito no HTML.
+//
+// Cada sistema e alcancado por uma PORTA propria e/ou por um NOME (Host) na porta compartilhada PROXY_PORTA.
 //
 // Configuracao (variaveis de ambiente, N = 1..9):
-//   PROXY_N_DESTINO   https://grafana2.exemplo.gov.br   (obrigatorio; so este destino e alcancavel)
-//   PROXY_N_PORTA     3001                              (porta em que o painel escuta para este sistema)
-//   PROXY_N_PUBLICO   https://grafana-tv.exemplo         (opcional: endereco do proxy visto pelo navegador,
-//                                                         quando ha um proxy reverso com https na frente)
-//   PROXY_N_TOKEN     glsa_...                          (opcional: "Authorization: Bearer" injetado em todo
-//                                                         pedido; no Grafana, token de service account Viewer
-//                                                         = TV sem login. Nunca chega ao navegador)
-//   PROXY_PERMITIR    10.0.0.0/8,192.168.0.0/16,...     (quem pode usar os proxies; padrao: redes privadas)
-//   PROXY_CA          /certs/ca.pem                     (CA extra para o https do destino, ex. ICP-Brasil/interna)
-//   PROXY_INSEGURO    1                                 (NAO confere o certificado do destino; so para teste)
+//   PROXY_N_DESTINO        https://grafana.interno.exemplo   (obrigatorio; so este destino e alcancavel)
+//   PROXY_N_PORTA          3001                  porta propria (opcional se houver PROXY_N_HOST)
+//   PROXY_N_HOST           grafana-tv.exemplo    nome atendido na porta compartilhada (proxy reverso -> PROXY_PORTA)
+//   PROXY_N_PUBLICO        https://grafana-tv.exemplo   endereco visto pelo navegador (padrao: o do HOST)
+//   PROXY_N_ENDERECOS      https://grafana.exemplo      enderecos que as pessoas cadastram no painel para este
+//                                               sistema (alem do DESTINO): o painel troca pelo proxy
+//   PROXY_N_TIPO           grafana | generico    (padrao: grafana se o destino tiver "grafana" no nome)
+//   PROXY_N_TOKEN_ARQUIVO  /run/secrets/grafana-tv   token (service account Viewer) injetado como Bearer:
+//   PROXY_N_TOKEN          glsa_...              TV sem login. Arquivo e preferivel (nao aparece no "docker inspect")
+//   PROXY_N_DASHBOARDS     uid1,uid2             so estes dashboards abrem por este proxy (vazio = todos)
+//   PROXY_N_KIOSK          1                     Grafana: acrescenta ?kiosk sozinho nos dashboards (padrao 1)
+//   PROXY_PORTA            3100                  porta compartilhada dos sites com HOST
+//   PROXY_PERMITIR         10.0.0.0/8,...        quem pode usar (padrao: redes privadas). IP real do cliente,
+//   PROXY_CONFIAR          10.0.0.0/8,...        lido do X-Forwarded-For enviado pelos proxies reversos confiaveis
+//   PROXY_CA               /certs/ca.pem         CA extra para o https do destino (interna, ICP-Brasil)
+//   PROXY_INSEGURO         1                     NAO confere o certificado do destino (so para teste)
+//   PROXY_CACHE_MB         64                    cache em memoria dos arquivos estaticos (/public/...)
 const http = require("http");
 const https = require("https");
 const fs = require("fs");
 const net = require("net");
+const tls = require("tls");
 
-const REDES_PADRAO = "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1/128,fc00::/7,fe80::/10";
+const REDES_PRIVADAS = "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1/128,fc00::/7,fe80::/10";
 
 function lerConfig(env = process.env) {
   const sites = [];
@@ -30,23 +41,46 @@ function lerConfig(env = process.env) {
     let u;
     try { u = new URL(destino); } catch { throw new Error(`PROXY_${n}_DESTINO invalido: ${destino}`); }
     if (!/^https?:$/.test(u.protocol)) throw new Error(`PROXY_${n}_DESTINO precisa ser http(s)`);
-    const porta = parseInt(env[`PROXY_${n}_PORTA`] || String(3000 + n), 10);
-    if (!(porta > 0 && porta < 65536)) throw new Error(`PROXY_${n}_PORTA invalida`);
-    const publico = (env[`PROXY_${n}_PUBLICO`] || "").trim().replace(/\/+$/, "");
+    const host = (env[`PROXY_${n}_HOST`] || "").trim().toLowerCase();
+    if (host && !/^[a-z0-9.-]+$/.test(host)) throw new Error(`PROXY_${n}_HOST invalido: ${host}`);
+    const portaTxt = env[`PROXY_${n}_PORTA`] || (host ? "" : String(3000 + n));
+    const porta = portaTxt ? parseInt(portaTxt, 10) : null;
+    if (portaTxt && !(porta > 0 && porta < 65536)) throw new Error(`PROXY_${n}_PORTA invalida`);
+    let publico = (env[`PROXY_${n}_PUBLICO`] || "").trim().replace(/\/+$/, "");
     if (publico && !/^https?:\/\/[^/]+$/.test(publico)) throw new Error(`PROXY_${n}_PUBLICO deve ser so origem (https://host[:porta])`);
-    sites.push({n, destino: u.origin, alvo: u, porta, publico, token: (env[`PROXY_${n}_TOKEN`] || "").trim()});
+    const tipo = (env[`PROXY_${n}_TIPO`] || (/grafana/i.test(u.hostname) ? "grafana" : "generico")).trim();
+    if (!["grafana", "generico"].includes(tipo)) throw new Error(`PROXY_${n}_TIPO deve ser grafana ou generico`);
+    const arqToken = (env[`PROXY_${n}_TOKEN_ARQUIVO`] || "").trim();
+    const enderecos = [u.origin];
+    for (const e of (env[`PROXY_${n}_ENDERECOS`] || "").split(",").map(x => x.trim()).filter(Boolean)) {
+      try { enderecos.push(new URL(e).origin); } catch { throw new Error(`PROXY_${n}_ENDERECOS invalido: ${e}`); }
+    }
+    sites.push({n, destino: u.origin, alvo: u, porta, host, publico, tipo, arqToken, enderecos,
+                tokenFixo: (env[`PROXY_${n}_TOKEN`] || "").trim(),
+                dashboards: (env[`PROXY_${n}_DASHBOARDS`] || "").split(",").map(s => s.trim()).filter(Boolean),
+                kiosk: tipo === "grafana" && env[`PROXY_${n}_KIOSK`] !== "0"});
   }
-  const redes = (env.PROXY_PERMITIR || REDES_PADRAO).split(",").map(s => s.trim()).filter(Boolean).map(cidr);
-  let ca;
-  if (env.PROXY_CA) ca = fs.readFileSync(env.PROXY_CA);
-  return {sites, redes, ca, inseguro: env.PROXY_INSEGURO === "1"};
+  const lista = txt => txt.split(",").map(s => s.trim()).filter(Boolean).map(cidr);
+  return {sites, redes: lista(env.PROXY_PERMITIR || REDES_PRIVADAS), confiar: lista(env.PROXY_CONFIAR || REDES_PRIVADAS),
+          ca: env.PROXY_CA ? fs.readFileSync(env.PROXY_CA) : undefined, inseguro: env.PROXY_INSEGURO === "1",
+          portaComum: parseInt(env.PROXY_PORTA || "3100", 10), cacheMb: Math.max(0, parseInt(env.PROXY_CACHE_MB || "64", 10) || 0)};
 }
 
-// ---------- controle de acesso por rede (o proxy alcanca sistemas internos: nao deixar aberto a qualquer um) ----------
+// token: do arquivo (relido quando muda: troca do token sem reiniciar) ou da variavel
+function token(site) {
+  if (!site.arqToken) return site.tokenFixo;
+  try {
+    const st = fs.statSync(site.arqToken);
+    if (st.mtimeMs !== site._mt) { site._tk = fs.readFileSync(site.arqToken, "utf8").trim(); site._mt = st.mtimeMs; }
+  } catch { site._tk = ""; site._mt = 0; }
+  return site._tk || "";
+}
+
+// ---------- rede: quem pode usar (o proxy alcanca sistemas internos) ----------
 function cidr(txt) {
   const [ip, bits] = txt.split("/");
   const v6 = net.isIPv6(ip);
-  if (!net.isIP(ip)) throw new Error("rede invalida em PROXY_PERMITIR: " + txt);
+  if (!net.isIP(ip)) throw new Error("rede invalida: " + txt);
   return {bytes: ipBytes(ip), bits: bits === undefined ? (v6 ? 128 : 32) : parseInt(bits, 10), v6};
 }
 function ipBytes(ip) {
@@ -56,8 +90,9 @@ function ipBytes(ip) {
   const meio = Array(8 - pa.length - pb.length).fill("0");
   return [...pa, ...meio, ...pb].flatMap(h => { const v = parseInt(h || "0", 16); return [v >> 8, v & 255]; });
 }
+const semPrefixo = ip => String(ip || "").trim().replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/, "");
 function permitido(ip, redes) {
-  ip = String(ip || "").replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/, "");  // IPv4 mapeado em IPv6
+  ip = semPrefixo(ip);
   if (!net.isIP(ip)) return false;
   const b = ipBytes(ip), v6 = net.isIPv6(ip);
   return redes.some(r => {
@@ -69,11 +104,43 @@ function permitido(ip, redes) {
     return true;
   });
 }
+// IP real do cliente: anda o X-Forwarded-For da direita para a esquerda pulando os proxies confiaveis.
+// (O cliente pode escrever o que quiser no inicio do cabecalho; so vale o que um proxy confiavel acrescentou.)
+function ipCliente(req, confiar) {
+  let ip = semPrefixo(req.socket.remoteAddress);
+  const cadeia = String(req.headers["x-forwarded-for"] || "").split(",").map(semPrefixo).filter(Boolean);
+  while (permitido(ip, confiar) && cadeia.length) ip = cadeia.pop();
+  return ip;
+}
 
-// ---------- reescrita de cabecalhos ----------
+// ---------- Grafana para TV: so o que um dashboard em kiosk usa (medido no Grafana 12) ----------
+// Com token, quem alcanca o proxy age como a service account: fora desta lista, nada passa.
+const UID = "([\\w-]+)";
+const LEITURA = [
+  new RegExp(`^/(d|d-solo)/${UID}(/[^/]*)?$`),                         // pagina do dashboard (e painel avulso)
+  new RegExp(`^/apis/dashboard\\.grafana\\.app/[^/]+/namespaces/[^/]+/dashboards/${UID}(/dto)?$`),
+  new RegExp(`^/api/dashboards/uid/${UID}$`),
+  /^\/public\//, /^\/avatar\//, /^\/favicon\.ico$/,
+  /^\/api\/(health|login\/ping|annotations|frontend\/settings|user|user\/preferences|search)$/,
+  /^\/api\/folders\/[\w-]+$/, /^\/api\/plugins\/[\w-]+\/settings$/, /^\/api\/prometheus\/grafana\/api\/v1\/rules$/,
+  /^\/api\/datasources\/uid\/[\w-]+$/, /^\/api\/live\/ws$/,
+];
+// POST que so leem: consulta dos paineis, metricas do navegador e avaliacao de feature flags (Grafana 12, OpenFeature)
+const ESCRITA_OK = [/^\/api\/ds\/query$/, /^\/api\/frontend-metrics$/,
+                    /^\/apis\/features\.grafana\.app\/[^/]+\/namespaces\/[^/]+\/ofrep\/v1\/evaluate\/flags(\/[\w.-]+)?$/];
+function liberadoGrafana(metodo, caminho, dashboards) {
+  const lista = ["GET", "HEAD"].includes(metodo) ? LEITURA : metodo === "POST" ? ESCRITA_OK : [];
+  const m = lista.map(r => caminho.match(r)).find(Boolean);
+  if (!m) return false;
+  // lista de dashboards: so os uids dela (nas rotas que tem uid)
+  const uid = m.slice(1).find(x => x && !/^(d|d-solo|\/dto|\/.*)$/.test(x));
+  return !(dashboards.length && /dashboards|^\/d/.test(caminho) && uid && !dashboards.includes(uid));
+}
+
+// ---------- cabecalhos ----------
 const SALTO = new Set(["connection", "keep-alive", "proxy-connection", "transfer-encoding", "te", "trailer", "upgrade", "proxy-authorization"]);
 
-function cabecalhosIda(req, site, origemProxy) {
+function cabecalhosIda(req, site, origemProxy, tk) {
   const h = {};
   for (const [k, v] of Object.entries(req.headers)) if (!SALTO.has(k)) h[k] = v;
   h.host = site.alvo.host;
@@ -83,7 +150,7 @@ function cabecalhosIda(req, site, origemProxy) {
   h["x-forwarded-for"] = [req.headers["x-forwarded-for"], req.socket.remoteAddress].filter(Boolean).join(", ");
   h["x-forwarded-proto"] = req.headers["x-forwarded-proto"] || (req.socket.encrypted ? "https" : "http");
   h["x-forwarded-host"] = req.headers.host || "";
-  if (site.token) { h.authorization = "Bearer " + site.token; delete h.cookie; }  // a TV usa o token, nunca uma sessao
+  if (tk) { h.authorization = "Bearer " + tk; delete h.cookie; }  // a TV usa o token, nunca uma sessao
   return h;
 }
 
@@ -108,79 +175,176 @@ function cabecalhosVolta(headers, site, origemProxy, seguro) {
 // e SameSite=None vira Lax (None exige Secure). Em https fica como veio.
 function cookie(c, seguro) {
   let partes = c.split(";").map(s => s.trim()).filter(s => !/^domain=/i.test(s));
-  if (!seguro) {
-    partes = partes.filter(s => !/^secure$/i.test(s)).map(s => /^samesite=none$/i.test(s) ? "SameSite=Lax" : s);
-  }
+  if (!seguro) partes = partes.filter(s => !/^secure$/i.test(s)).map(s => /^samesite=none$/i.test(s) ? "SameSite=Lax" : s);
   return partes.join("; ");
 }
 
 function origemDoPedido(req, site) {
   if (site.publico) return site.publico;
-  const proto = req.headers["x-forwarded-proto"] || (req.socket.encrypted ? "https" : "http");
+  const proto = String(req.headers["x-forwarded-proto"] || (req.socket.encrypted ? "https" : "http")).split(",")[0].trim();
   return `${proto}://${req.headers["x-forwarded-host"] || req.headers.host}`;
 }
 
+// ---------- pagina de espera: o sistema caiu, a TV tenta de novo sozinha ----------
+function paginaEspera(site, motivo) {
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta http-equiv="refresh" content="30">
+<title>Aguardando ${site.tipo === "grafana" ? "o Grafana" : "o sistema"}</title>
+<style>html,body{height:100%;margin:0}body{display:grid;place-items:center;background:#0b1220;color:#cbd5e1;font:16px/1.5 Inter,"Segoe UI",system-ui,sans-serif}
+.c{text-align:center;max-width:520px;padding:24px}.p{width:42px;height:42px;margin:0 auto 18px;border-radius:50%;border:3px solid #1e293b;border-top-color:#38bdf8;animation:g 1.1s linear infinite}
+@keyframes g{to{transform:rotate(360deg)}}h1{font-size:20px;color:#e2e8f0;margin:0 0 8px}small{color:#64748b}</style></head>
+<body><div class="c"><div class="p"></div><h1>${site.tipo === "grafana" ? "Grafana" : "Sistema"} indisponível no momento</h1>
+<p>A tela volta sozinha assim que ele responder. Nova tentativa a cada 30 segundos.</p><small>${motivo}</small></div></body></html>`;
+}
+
+// ---------- cache dos arquivos estaticos (/public/...: nomes com hash, iguais para todas as TVs) ----------
+function novoCache(limite) {
+  const mapa = new Map(); let total = 0;
+  return {
+    pegar(k) { const v = mapa.get(k); if (v) { mapa.delete(k); mapa.set(k, v); } return v; },
+    por(k, v) {
+      if (!limite || v.corpo.length > limite / 8) return;
+      if (mapa.has(k)) total -= mapa.get(k).corpo.length;
+      mapa.set(k, v); total += v.corpo.length;
+      for (const [kk, vv] of mapa) { if (total <= limite) break; mapa.delete(kk); total -= vv.corpo.length; }
+    },
+    get tamanho() { return total; }, get itens() { return mapa.size; },
+  };
+}
+const CACHEAVEL = /^\/public\//;
+const codificacao = req => (/\bbr\b/.test(req.headers["accept-encoding"] || "") ? "br" : /\bgzip\b/.test(req.headers["accept-encoding"] || "") ? "gzip" : "id");
+
 // ---------- servidores ----------
 function iniciar(cfg = lerConfig(), log = console.log) {
-  const servidores = [];
-  for (const site of cfg.sites) {
-    const mod = site.alvo.protocol === "https:" ? https : http;
-    const agente = new mod.Agent({keepAlive: true, maxSockets: 64,
-      ...(site.alvo.protocol === "https:" ? {ca: cfg.ca ? [...require("tls").rootCertificates, cfg.ca] : undefined, rejectUnauthorized: !cfg.inseguro, servername: site.alvo.hostname} : {})});
-    const negar = (req, res) => {
-      if (permitido(req.socket.remoteAddress, cfg.redes)) return false;
-      log(`proxy ${site.porta}: recusado ${req.socket.remoteAddress} (fora de PROXY_PERMITIR)`);
-      if (res.writeHead) { res.writeHead(403, {"Content-Type": "text/plain; charset=utf-8"}); res.end("Acesso ao proxy nao permitido a partir desta rede."); }
-      else res.destroy();
-      return true;
-    };
-    const srv = http.createServer((req, res) => {
-      if (negar(req, res)) return;
-      const origem = origemDoPedido(req, site), seguro = origem.startsWith("https:");
-      const ida = mod.request({protocol: site.alvo.protocol, hostname: site.alvo.hostname, port: site.alvo.port || undefined,
-        method: req.method, path: req.url, headers: cabecalhosIda(req, site, origem), agent: agente}, r => {
-        res.writeHead(r.statusCode, r.statusMessage, cabecalhosVolta(r.headers, site, origem, seguro));
-        r.pipe(res);
-      });
-      ida.setTimeout(120e3, () => ida.destroy(new Error("tempo esgotado")));
-      ida.on("error", e => {
-        log(`proxy ${site.porta} -> ${site.destino}: ${e.code || e.message}`);
-        if (!res.headersSent) { res.writeHead(502, {"Content-Type": "text/plain; charset=utf-8"}); res.end(`Sem resposta de ${site.destino} (${e.code || e.message}).`); }
-        else res.destroy();
-      });
-      req.pipe(ida);
-    });
-    // WebSocket (Grafana Live, Zabbix etc.): repassa o upgrade com os mesmos ajustes de cabecalho
-    srv.on("upgrade", (req, sock, cabeca) => {
-      if (negar(req, sock)) return;
-      const origem = origemDoPedido(req, site);
-      const h = cabecalhosIda(req, site, origem);
-      h.connection = "Upgrade"; h.upgrade = req.headers.upgrade;
-      const ida = mod.request({protocol: site.alvo.protocol, hostname: site.alvo.hostname, port: site.alvo.port || undefined,
-        method: req.method, path: req.url, headers: h, agent: false,
-        ...(site.alvo.protocol === "https:" ? {ca: cfg.ca ? [...require("tls").rootCertificates, cfg.ca] : undefined, rejectUnauthorized: !cfg.inseguro, servername: site.alvo.hostname} : {})});
-      ida.on("upgrade", (r, s2, cabeca2) => {
-        const linhas = [`HTTP/1.1 ${r.statusCode} ${r.statusMessage}`];
-        for (const [k, v] of Object.entries(r.headers)) for (const x of [].concat(v)) linhas.push(`${k}: ${x}`);
-        sock.write(linhas.join("\r\n") + "\r\n\r\n");
-        if (cabeca2 && cabeca2.length) sock.write(cabeca2);
-        if (cabeca && cabeca.length) s2.write(cabeca);
-        s2.pipe(sock).pipe(s2);
-        s2.on("error", () => sock.destroy()); sock.on("error", () => s2.destroy());
-      });
-      ida.on("response", r => { sock.end(`HTTP/1.1 ${r.statusCode} ${r.statusMessage}\r\n\r\n`); });
-      ida.on("error", () => sock.destroy());
-      ida.end();
-    });
-    srv.listen(site.porta, () => log(`proxy ${site.porta} -> ${site.destino}${site.token ? " (token injetado)" : ""}`));
-    servidores.push(srv);
+  const cache = novoCache(cfg.cacheMb * 1024 * 1024);
+  const opTls = s => s.alvo.protocol === "https:" ? {ca: cfg.ca ? [...tls.rootCertificates, cfg.ca] : undefined, rejectUnauthorized: !cfg.inseguro, servername: s.alvo.hostname} : {};
+  for (const s of cfg.sites) {
+    s.mod = s.alvo.protocol === "https:" ? https : http;
+    s.agente = new s.mod.Agent({keepAlive: true, maxSockets: 64, ...opTls(s)});
+    s.estado = {online: null, latencia_ms: null, verificado: null, ultimo_erro: null, requisicoes: 0, erros: 0, bloqueados: 0, cache_hits: 0};
   }
+
+  const negar = (req, res, s, motivo, status = 403) => {
+    s.estado.bloqueados++;
+    log(`proxy ${s.host || s.porta}: ${status} ${req.method} ${req.url.split("?")[0].slice(0, 80)} (${motivo}) de ${ipCliente(req, cfg.confiar)}`);
+    if (!res.writeHead) return res.destroy();
+    res.writeHead(status, {"Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store"});
+    res.end(status === 403 ? `Acesso negado pelo proxy: ${motivo}.` : motivo);
+  };
+
+  function atender(s, req, res) {
+    s.estado.requisicoes++;
+    if (!permitido(ipCliente(req, cfg.confiar), cfg.redes)) return negar(req, res, s, "rede fora de PROXY_PERMITIR");
+    const u = new URL(req.url, "http://x"), tk = token(s), origem = origemDoPedido(req, s), seguro = origem.startsWith("https:");
+    const pagina = req.method === "GET" && /text\/html/.test(req.headers.accept || "");
+    if (s.tipo === "grafana") {
+      // TV: a raiz vai direto para o (primeiro) dashboard liberado
+      if (u.pathname === "/" && pagina && s.dashboards.length) {
+        res.writeHead(302, {Location: `/d/${s.dashboards[0]}${s.kiosk ? "?kiosk" : ""}`}); return res.end();
+      }
+      if (tk && !liberadoGrafana(req.method, u.pathname, s.dashboards)) return negar(req, res, s, "fora do que a TV usa (somente leitura)");
+      if (s.kiosk && pagina && /^\/d\//.test(u.pathname) && !u.searchParams.has("kiosk")) {
+        u.searchParams.set("kiosk", ""); res.writeHead(302, {Location: u.pathname + "?" + u.searchParams.toString().replace(/kiosk=(&|$)/, "kiosk$1")}); return res.end();
+      }
+    }
+    const chave = req.method === "GET" && CACHEAVEL.test(u.pathname) ? `${s.n}|${req.url}|${codificacao(req)}` : null;
+    const hit = chave && cache.pegar(chave);
+    if (hit) { s.estado.cache_hits++; res.writeHead(200, {...hit.h, "x-proxy-cache": "hit"}); return res.end(hit.corpo); }
+    const ida = s.mod.request({protocol: s.alvo.protocol, hostname: s.alvo.hostname, port: s.alvo.port || undefined,
+      method: req.method, path: req.url, headers: cabecalhosIda(req, s, origem, tk), agent: s.agente}, r => {
+      if (pagina && r.statusCode >= 502 && r.statusCode <= 504) {
+        r.resume(); s.estado.erros++;
+        res.writeHead(503, {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Retry-After": "30"});
+        return res.end(paginaEspera(s, `O sistema respondeu ${r.statusCode}.`));
+      }
+      const h = cabecalhosVolta(r.headers, s, origem, seguro);
+      res.writeHead(r.statusCode, r.statusMessage, h);
+      if (chave && r.statusCode === 200 && !/no-store|private/.test(r.headers["cache-control"] || "")) {
+        const partes = [];
+        r.on("data", c => partes.push(c));
+        r.on("end", () => cache.por(chave, {h, corpo: Buffer.concat(partes)}));
+      }
+      r.pipe(res);
+    });
+    ida.setTimeout(120e3, () => ida.destroy(new Error("tempo esgotado")));
+    ida.on("error", e => {
+      s.estado.erros++; s.estado.ultimo_erro = `${new Date().toISOString()} ${e.code || e.message}`;
+      log(`proxy ${s.host || s.porta} -> ${s.destino}: ${e.code || e.message}`);
+      if (res.headersSent) return res.destroy();
+      if (pagina) { res.writeHead(503, {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Retry-After": "30"}); return res.end(paginaEspera(s, `Sem resposta (${e.code || e.message}).`)); }
+      res.writeHead(502, {"Content-Type": "application/json", "Cache-Control": "no-store"});
+      res.end(JSON.stringify({erro: `sem resposta de ${s.destino}`, codigo: e.code || e.message}));
+    });
+    req.pipe(ida);
+  }
+
+  // WebSocket (Grafana Live): mesmas regras de rede, guarda e cabecalhos
+  function upgrade(s, req, sock, cabeca) {
+    if (!permitido(ipCliente(req, cfg.confiar), cfg.redes)) return negar(req, sock, s, "rede fora de PROXY_PERMITIR");
+    const tk = token(s);
+    if (s.tipo === "grafana" && tk && !liberadoGrafana("GET", new URL(req.url, "http://x").pathname, s.dashboards)) return negar(req, sock, s, "WebSocket fora do que a TV usa");
+    const h = cabecalhosIda(req, s, origemDoPedido(req, s), tk);
+    h.connection = "Upgrade"; h.upgrade = req.headers.upgrade;
+    const ida = s.mod.request({protocol: s.alvo.protocol, hostname: s.alvo.hostname, port: s.alvo.port || undefined,
+      method: req.method, path: req.url, headers: h, agent: false, ...opTls(s)});
+    ida.on("upgrade", (r, s2, cabeca2) => {
+      const linhas = [`HTTP/1.1 ${r.statusCode} ${r.statusMessage}`];
+      for (const [k, v] of Object.entries(r.headers)) for (const x of [].concat(v)) linhas.push(`${k}: ${x}`);
+      sock.write(linhas.join("\r\n") + "\r\n\r\n");
+      if (cabeca2 && cabeca2.length) sock.write(cabeca2);
+      if (cabeca && cabeca.length) s2.write(cabeca);
+      s2.pipe(sock).pipe(s2);
+      s2.on("error", () => sock.destroy()); sock.on("error", () => s2.destroy());
+    });
+    ida.on("response", r => sock.end(`HTTP/1.1 ${r.statusCode} ${r.statusMessage}\r\n\r\n`));
+    ida.on("error", () => sock.destroy());
+    ida.end();
+  }
+
+  const servidores = [];
+  const ouvir = (porta, achar, rotulo) => {
+    const srv = http.createServer((req, res) => {
+      const s = achar(req);
+      if (!s) { res.writeHead(421, {"Content-Type": "text/plain; charset=utf-8"}); return res.end("Nenhum sistema configurado para este endereço."); }
+      atender(s, req, res);
+    });
+    srv.on("upgrade", (req, sock, cabeca) => { const s = achar(req); s ? upgrade(s, req, sock, cabeca) : sock.destroy(); });
+    srv.keepAliveTimeout = 65e3;
+    srv.listen(porta, () => log(`proxy :${porta} ${rotulo}`));
+    servidores.push(srv);
+  };
+  for (const s of cfg.sites.filter(x => x.porta)) ouvir(s.porta, () => s, `-> ${s.destino} (${s.tipo}${token(s) ? ", token" : ""}${s.dashboards.length ? ", " + s.dashboards.length + " dashboard(s)" : ""})`);
+  const porHost = cfg.sites.filter(x => x.host);
+  if (porHost.length) {
+    const nome = req => String(req.headers.host || "").toLowerCase().replace(/:\d+$/, "");
+    ouvir(cfg.portaComum, req => porHost.find(s => s.host === nome(req)), porHost.map(s => `${s.host} -> ${s.destino}`).join(", "));
+  }
+
+  // saude dos destinos a cada 30 s: o painel mostra se cada proxy esta alcancando o sistema
+  const verificar = () => cfg.sites.forEach(s => {
+    const t0 = Date.now();
+    const r = s.mod.request({protocol: s.alvo.protocol, hostname: s.alvo.hostname, port: s.alvo.port || undefined, method: "GET",
+      path: s.tipo === "grafana" ? "/api/health" : "/", agent: s.agente, headers: {host: s.alvo.host}}, resp => {
+      resp.resume();
+      Object.assign(s.estado, {online: resp.statusCode < 500, latencia_ms: Date.now() - t0, verificado: new Date().toISOString()});
+      if (resp.statusCode >= 500) s.estado.ultimo_erro = `${s.estado.verificado} HTTP ${resp.statusCode}`;
+    });
+    r.setTimeout(10e3, () => r.destroy(new Error("tempo esgotado")));
+    r.on("error", e => Object.assign(s.estado, {online: false, latencia_ms: null, verificado: new Date().toISOString(), ultimo_erro: `${new Date().toISOString()} ${e.code || e.message}`}));
+    r.end();
+  });
+  if (cfg.sites.length) { verificar(); servidores.timer = setInterval(verificar, 30e3); servidores.timer.unref(); }
+  servidores.cache = cache;
   return servidores;
 }
 
-// o que o navegador precisa saber (sem token): destino e endereco do proxy
+// o que o navegador pode saber (nunca o token): destino, como chegar, tipo e saude
 function publicos(cfg) {
-  return cfg.sites.map(s => ({destino: s.destino, porta: s.porta, publico: s.publico || null, login: s.token ? "token" : "proprio"}));
+  return cfg.sites.map(s => ({destino: s.destino, enderecos: s.enderecos, porta: s.porta, host: s.host || null, publico: s.publico || null, tipo: s.tipo,
+                              login: (s.arqToken || s.tokenFixo) ? "token" : "proprio", dashboards: s.dashboards}));
+}
+function estados(cfg, servidores) {
+  return {sites: cfg.sites.map(s => ({destino: s.destino, host: s.host || null, porta: s.porta, ...(s.estado || {})})),
+          cache: servidores && servidores.cache ? {itens: servidores.cache.itens, bytes: servidores.cache.tamanho} : null};
 }
 
-module.exports = {lerConfig, iniciar, publicos, permitido, cidr, cookie};
+module.exports = {lerConfig, iniciar, publicos, estados, permitido, cidr, cookie, ipCliente, liberadoGrafana};

@@ -162,29 +162,46 @@ Sistemas na mesma rede e com HTTPS próprio costumam manter o login feito uma ve
 
 ## Proxy de dashboards
 
-Para sistemas que não abrem no iframe ou não mantêm o login nele, o painel abre **uma porta por sistema** que repassa tudo para ele. Exemplo no `.env`:
+Para sistemas que não abrem no iframe (`X-Frame-Options`, CSP `frame-ancestors`) ou não mantêm o login nele. O proxy repassa a raiz inteira do sistema, então nada no HTML precisa ser reescrito. Para o Grafana ele vira um **acesso de TV**: somente leitura, sem login, com kiosk automático.
+
+### Dois jeitos de chegar ao sistema
+
+| Modo | Configuração | Quando usar |
+|---|---|---|
+| **Por nome** (recomendado) | `PROXY_N_HOST=grafana-tv.exemplo` na porta compartilhada `PROXY_PORTA` (3100) | atrás do NPM/proxy reverso com https: um host no NPM por sistema, todos para `painel:3100` |
+| Por porta | `PROXY_N_PORTA=3001` | rede local, sem proxy reverso |
+
+No painel, cadastre o link **normal** do dashboard (o que as pessoas usam, ex. `https://grafana.exemplo/d/abc`). Liste esses endereços em `PROXY_N_ENDERECOS` (o `DESTINO` pode ser o endereço interno, ex. `http://grafana:3000`). Na exibição o link é trocado sozinho pelo do proxy, e o editor mostra o selo **via proxy · online · 16 ms** (ou **fora do ar**).
+
+### Grafana para TV (`PROXY_N_TIPO=grafana`)
 
 ```sh
-PROXY_1_DESTINO=https://grafana.exemplo.gov.br
-PROXY_1_PORTA=3001
+PROXY_1_DESTINO=http://grafana:3000                 # endereço interno
+PROXY_1_TIPO=grafana
+PROXY_1_HOST=grafana-tv.exemplo                     # host no NPM -> painel:3100
+PROXY_1_ENDERECOS=https://grafana.exemplo           # o que as pessoas cadastram no painel
+PROXY_1_TOKEN_ARQUIVO=/run/segredos/grafana-tv.token
+PROXY_1_DASHBOARDS=monitor-b3,noc                   # só estes abrem (vazio = todos os que o token vê)
 ```
 
-No painel, cadastre o link **normal** do dashboard (`https://grafana.exemplo.gov.br/d/abc/noc?kiosk`). Na exibição, ele é trocado sozinho por `http://<servidor-do-painel>:3001/d/abc/noc?kiosk` — o botão ↗ também abre pelo proxy.
-
-| O proxy faz | Por quê |
+| Recurso | Detalhe |
 |---|---|
-| Retira `X-Frame-Options` e o `frame-ancestors` da CSP | o sistema passa a abrir dentro da área |
-| Troca `Origin`/`Referer`/`Host` pelo endereço do sistema | o Grafana recusa login de outra origem ("origin not allowed") |
-| Cookie sem `Domain`; em http, sem `Secure` e com `SameSite=Lax` | o login feito na área fica salvo (o cookie passa a ser do mesmo site do painel) |
-| Redirecionamentos para o endereço do sistema voltam para o proxy | `root_url` do Grafana não tira a TV do proxy |
-| Repassa WebSocket | Grafana Live e atualização em tempo real |
-| `PROXY_N_TOKEN`: injeta `Authorization: Bearer <token>` | **TV sem login**: no Grafana, crie *Administration → Service accounts → Add* com papel **Viewer** e gere um token. O token fica só no servidor; o cookie do navegador é ignorado nessa porta |
+| TV sem login | token de *service account* com papel **Viewer** (Administration → Service accounts → Add → Viewer → Add token), injetado como `Authorization: Bearer`. Lido de arquivo (não aparece no `docker inspect`) e relido quando muda: troca de token sem reiniciar |
+| Somente leitura | com token, só passa o que um dashboard em kiosk usa (medido no Grafana 12): a página, `/public/…`, a API do dashboard, `POST /api/ds/query`, anotações, pasta, plugins, feature flags e o WebSocket do Live. Admin, escrita, service accounts, busca de usuários etc. recebem **403** |
+| Lista de dashboards | `PROXY_N_DASHBOARDS`: outros uids recebem 403, inclusive pela API nova (`/apis/dashboard.grafana.app/…`); a raiz `/` vai direto para o primeiro |
+| Kiosk automático | abrir `/d/<uid>` sem `kiosk` redireciona com `?kiosk` (`PROXY_N_KIOSK=0` desliga) |
+| Grafana fora do ar | a área mostra "Grafana indisponível no momento" e tenta de novo a cada 30 s, sozinha |
+| Cache | arquivos estáticos (`/public/…`, nomes com hash) ficam na memória do proxy (`PROXY_CACHE_MB`, padrão 64): a 2ª TV em diante não busca no Grafana |
+| Saúde | o proxy consulta `/api/health` do destino a cada 30 s; `GET /api/proxies` devolve online, latência, último erro e contadores (requisições, erros, bloqueados, acertos de cache) |
 
-Porta própria em vez de subcaminho (`/grafana/`) porque Grafana, Zabbix e outros usam caminhos absolutos (`/public/...`, `/api/...`): com a raiz inteira repassada, nada precisa ser reescrito no HTML. Publique cada porta no `docker-compose.yml`.
+### Quem pode usar
 
-- **Painel em https** (ex.: atrás do Nginx Proxy Manager): a porta do proxy também precisa de https, senão o navegador bloqueia o conteúdo http. Crie no proxy reverso um host (ex.: `grafana-tv.exemplo.gov.br`) apontando para a porta 3001 e informe `PROXY_1_PUBLICO=https://grafana-tv.exemplo.gov.br`.
-- **Certificado do sistema emitido por CA interna ou ICP-Brasil:** monte o PEM da cadeia e use `PROXY_CA=/certs/ca.pem` (há a linha comentada no `docker-compose.yml`). `PROXY_INSEGURO=1` desliga a verificação: só para teste.
-- **Quem pode usar:** o proxy alcança sistemas internos, então só atende as redes de `PROXY_PERMITIR` (padrão: redes privadas e o próprio host). Atrás de um proxy reverso, o endereço visto é o dele: restrinja o acesso lá também. Com `PROXY_N_TOKEN`, qualquer um que alcance a porta vê o Grafana como aquele Viewer — use um service account que só enxergue os dashboards da TV.
+O proxy alcança sistemas internos: só atende as redes de `PROXY_PERMITIR` (padrão: redes privadas). Atrás do proxy reverso vale o **IP real do cliente**: o `X-Forwarded-For` é lido da direita para a esquerda, pulando só os proxies de `PROXY_CONFIAR` (padrão: redes privadas); forjar um IP interno no início do cabeçalho não adianta. Para TVs fora da rede interna, use `PROXY_PERMITIR=0.0.0.0/0,::/0` **com** token Viewer e `PROXY_N_DASHBOARDS`: quem alcança o endereço vê só aqueles dashboards, em modo leitura.
+
+### Outros sistemas e detalhes
+
+- `PROXY_N_TIPO=generico` (padrão para destinos sem "grafana" no nome): repassa tudo, retira `X-Frame-Options`/`frame-ancestors`, ajusta cookies (`Domain`, `Secure`, `SameSite`) e redirecionamentos, repassa WebSocket; sem guarda de leitura.
+- Certificado do destino por CA interna ou ICP-Brasil: `PROXY_CA=/certs/ca.pem`. `PROXY_INSEGURO=1` só para teste.
 
 ## API
 
@@ -193,6 +210,7 @@ Porta própria em vez de subcaminho (`/grafana/`) porque Grafana, Zabbix e outro
 | `GET /api/info` | `{"versao": "<hash>", "proxies": [{"destino", "porta", "publico", "login"}], "salasEmDisco": true}`: versão do código e proxies configurados (sem token) |
 | `GET /health` | `{"ok": true, "versao": "<hash>"}` |
 | `GET /tv` | a mesma página; o link da TV é `/tv#<sala>` |
+| `GET /api/proxies` | saúde e contadores de cada proxy (online, latência, último erro, requisições, erros, bloqueados, cache) — nunca o token |
 | `GET /api/sala/<id>` | SSE: entrega o blob cifrado atual da sala e cada alteração |
 | `PUT /api/sala/<id>` | grava o blob cifrado (até 1 MB) e repassa para quem está ouvindo |
 | `GET /api/sala/<id>/versoes` | blobs cifrados da versão atual e das 20 anteriores (o navegador decifra e restaura) |
