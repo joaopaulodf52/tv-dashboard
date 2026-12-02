@@ -1,0 +1,914 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel Rotativo</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0f17'/%3E%3Crect x='6' y='6' width='9' height='20' rx='2' fill='%234f8cff'/%3E%3Crect x='17' y='6' width='9' height='9' rx='2' fill='%232fbf71'/%3E%3Crect x='17' y='17' width='9' height='9' rx='2' fill='%234f8cff' opacity='.6'/%3E%3C/svg%3E">
+<script>/* tema antes de desenhar: sem piscar escuro -> claro */
+try { document.documentElement.dataset.tema = localStorage.getItem("tema") || (matchMedia("(prefers-color-scheme: light)").matches ? "claro" : "escuro"); }
+catch { document.documentElement.dataset.tema = "escuro"; }</script>
+<style>
+:root{
+  --bg:#07090e; --panel:#111722; --panel2:#18202e; --panel3:#1f2939; --line:#263247; --line2:#33425c;
+  --txt:#e7ecf5; --mut:#8b97ab; --mut2:#5f6b80;
+  --blue:#4f8cff; --blue2:#3a74e0; --green:#2fbf71; --green2:#25a660; --red:#f0566a; --amber:#f5b84a;
+  --r:14px; --r2:10px; --sh:0 10px 30px rgba(0,0,0,.35), 0 1px 0 rgba(255,255,255,.03) inset;
+  --t:180ms cubic-bezier(.2,.7,.3,1);
+  color-scheme:dark;
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--txt);font:15px/1.5 "Inter","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+.hidden{display:none!important}
+
+/* ---------- configuracao ---------- */
+#settings{min-height:100%;background:radial-gradient(1200px 600px at 10% -10%,#16243f55,transparent),radial-gradient(900px 500px at 110% 0%,#0f2b2155,transparent)}
+.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:18px 32px;background:rgba(7,9,14,.82);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:12px;margin-right:auto}
+.logo{width:34px;height:34px;border-radius:9px;background:var(--panel2);display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:6px;box-shadow:var(--sh)}
+.logo i{border-radius:2px;background:var(--blue)}.logo i:first-child{grid-row:span 2}.logo i:last-child{background:var(--green)}
+.brand h1{font-size:18px;font-weight:700;letter-spacing:-.01em}.brand p{font-size:12.5px;color:var(--mut)}
+.btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px;border-radius:10px;font-weight:600;font-size:14px;border:1px solid var(--line2);background:var(--panel2);transition:background var(--t),border-color var(--t),transform var(--t),box-shadow var(--t);white-space:nowrap}
+.btn:hover{background:var(--panel3);border-color:#40516f}.btn:active{transform:translateY(1px)}
+.btn:focus-visible,.ico:focus-visible,input:focus-visible,textarea:focus-visible,.layout:focus-visible,.seg button:focus-visible,.mid:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.btn svg{width:17px;height:17px}
+.btn.primary{background:var(--blue);border-color:var(--blue);color:#fff;box-shadow:0 6px 18px #4f8cff33}.btn.primary:hover{background:var(--blue2)}
+.btn.go{background:var(--green);border-color:var(--green);color:#03140b;box-shadow:0 6px 18px #2fbf7133}.btn.go:hover{background:var(--green2)}
+.btn.ghost{background:transparent}a.btn{text-decoration:none}
+.btn.sm{height:34px;padding:0 12px;font-size:13px}
+.wrap{max-width:1280px;margin:0 auto;padding:32px}
+.sec{margin-bottom:34px}.sec>h2{font-size:13px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.09em;margin-bottom:14px}
+.layouts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.layout{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px;text-align:left;transition:border-color var(--t),transform var(--t),background var(--t);box-shadow:var(--sh)}
+.layout:hover{border-color:var(--line2);transform:translateY(-2px)}
+.layout.on{border-color:var(--blue);background:linear-gradient(180deg,#4f8cff14,transparent 70%),var(--panel)}
+.mini{display:grid;gap:5px;aspect-ratio:16/9;margin-bottom:12px;padding:6px;background:var(--bg);border-radius:8px;border:1px solid var(--line)}
+.mini i{background:var(--panel3);border-radius:4px;transition:background var(--t)}.layout.on .mini i{background:#4f8cff66}
+.l1{grid-template:1fr/1fr}.l2{grid-template:1fr/1fr 1fr}.l3{grid-template:1fr 1fr/1fr 1fr}.l3 i:first-child{grid-row:span 2}.l4{grid-template:1fr 1fr/1fr 1fr}
+.layout b{display:block;font-size:14.5px}.layout span{font-size:12.5px;color:var(--mut)}
+/* enquadramento */
+.enq{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;box-shadow:var(--sh)}
+.card h4{font-size:14px;font-weight:650;margin-bottom:3px}.card p{font-size:12.5px;color:var(--mut);margin-bottom:12px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{padding:8px 12px;border-radius:9px;border:1px solid var(--line);background:var(--bg);font-size:13px;font-weight:600;color:var(--mut);transition:all var(--t);text-align:left;line-height:1.25}
+.seg button small{display:block;font-weight:500;font-size:11.5px;color:var(--mut2)}
+.seg button:hover{border-color:var(--line2);color:var(--txt)}
+.seg button.on{border-color:var(--blue);background:#4f8cff1a;color:var(--txt)}.seg button.on small{color:var(--mut)}
+/* areas e links */
+.areas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.area{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);overflow:hidden;animation:surge .25s ease both}
+@keyframes surge{from{opacity:0;transform:translateY(6px)}}
+.area-h{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line);background:var(--panel2)}
+.num{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;font-size:13px;font-weight:700;background:#4f8cff22;color:var(--blue)}
+.area-h h3{font-size:15px;font-weight:650;margin-right:auto}.area-h small{color:var(--mut);font-size:12.5px}
+.links{padding:12px;display:flex;flex-direction:column;gap:10px}
+.link{display:grid;grid-template-columns:minmax(0,1fr) 110px 76px auto;gap:8px;padding:10px;border-radius:var(--r2);background:var(--bg);border:1px solid var(--line);transition:border-color var(--t)}
+.link:hover{border-color:var(--line2)}
+.link .url{grid-column:1/4}
+.f{display:flex;flex-direction:column;gap:4px;min-width:0}.f label{font-size:11.5px;color:var(--mut);font-weight:600;letter-spacing:.02em;display:flex;align-items:center;gap:6px}
+.tag{font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:99px;background:var(--panel3);color:var(--mut);letter-spacing:.03em}
+.tag.imagem{background:#2fbf7122;color:var(--green)}.tag.video{background:#f5b84a22;color:var(--amber)}.tag.youtube{background:#f0566a22;color:var(--red)}
+.inline{display:flex;gap:6px}
+input{height:36px;padding:0 11px;border-radius:8px;border:1px solid var(--line);background:var(--panel);transition:border-color var(--t),background var(--t);width:100%;font-size:14px;min-width:0}
+input:hover{border-color:var(--line2)}input:focus{border-color:var(--blue);background:#0e1420;outline:none}
+input.bad{border-color:var(--red)}
+.acts{grid-row:1/3;grid-column:4;display:flex;flex-direction:column;gap:4px;justify-content:center}
+.ico{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;color:var(--mut);transition:background var(--t),color var(--t);flex:none}
+.ico:hover{background:var(--panel3);color:var(--txt)}.ico.del:hover{background:#f0566a22;color:var(--red)}.ico:disabled{opacity:.25;pointer-events:none}
+.ico.box2{width:36px;height:36px;border:1px solid var(--line);background:var(--panel)}
+.ico svg{width:16px;height:16px}
+.vazio-l{padding:22px;text-align:center;color:var(--mut2);font-size:13.5px;border:1px dashed var(--line);border-radius:var(--r2)}
+.add{margin:0 12px 12px;width:calc(100% - 24px);justify-content:center;border-style:dashed;background:transparent;color:var(--mut)}
+.add:hover{color:var(--txt);border-color:var(--blue);background:#4f8cff0f}
+.dica{color:var(--mut);font-size:13px;margin-top:14px}
+.guia{margin:-14px 0 26px}.guia a{color:var(--blue)}
+.privado{margin-bottom:26px;padding:12px 16px;border-radius:var(--r2);border:1px solid #2fbf7155;background:#2fbf710f;font-size:13.5px}
+/* modais */
+.modal{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:rgba(3,5,9,.7);backdrop-filter:blur(6px);animation:fade .2s ease}
+@keyframes fade{from{opacity:0}}
+.box{width:min(820px,94vw);max-height:92vh;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line2);border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.6);padding:22px;animation:surge .22s ease}
+.box.larga{width:min(1040px,94vw)}
+.box-h{display:flex;align-items:flex-start;gap:12px;margin-bottom:14px}.box-h>div{margin-right:auto}
+.box h3{font-size:17px;margin-bottom:4px}.box p{color:var(--mut);font-size:13.5px}
+textarea{width:100%;height:46vh;resize:vertical;padding:14px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font:13px/1.55 ui-monospace,"Cascadia Code",Consolas,monospace;tab-size:2}
+textarea:focus{outline:none;border-color:var(--blue)}
+.box-f{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;margin-top:14px}.box-f .esq{margin-right:auto;display:flex;gap:10px;flex-wrap:wrap}
+/* biblioteca de midia */
+.drop{border:1.5px dashed var(--line2);border-radius:12px;padding:18px;display:flex;align-items:center;gap:14px;transition:border-color var(--t),background var(--t);margin-bottom:14px}
+.drop.sobre{border-color:var(--blue);background:#4f8cff10}
+.drop svg{width:30px;height:30px;color:var(--blue);flex:none}.drop div{margin-right:auto}.drop b{display:block;font-size:14px}.drop span{font-size:12.5px;color:var(--mut)}
+.grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;overflow:auto;padding:2px;min-height:120px}
+.mid{position:relative;border:1px solid var(--line);border-radius:12px;background:var(--bg);overflow:hidden;text-align:left;transition:border-color var(--t),transform var(--t)}
+.mid:hover{border-color:var(--line2)}.escolher .mid{cursor:pointer}.escolher .mid:hover{border-color:var(--blue);transform:translateY(-2px)}
+.mid .th{aspect-ratio:16/9;background:#05070b;display:grid;place-items:center;overflow:hidden}
+.mid .th img,.mid .th video{width:100%;height:100%;object-fit:cover;display:block}
+.mid .in{padding:8px 10px}.mid b{display:block;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mid small{font-size:11.5px;color:var(--mut)}
+.mid .uso{position:absolute;top:8px;left:8px;font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:99px;background:rgba(7,9,14,.85);color:var(--green)}
+.mid .apagar{position:absolute;top:6px;right:6px;background:rgba(7,9,14,.85)}
+.vazio-m{grid-column:1/-1;padding:30px;text-align:center;color:var(--mut2);font-size:13.5px}
+/* aviso */
+#toast{position:fixed;left:50%;bottom:28px;z-index:30;transform:translate(-50%,20px);opacity:0;pointer-events:none;padding:12px 18px;border-radius:12px;background:var(--panel3);border:1px solid var(--line2);box-shadow:var(--sh);font-weight:600;font-size:14px;transition:opacity .22s,transform .22s;max-width:90vw}
+#toast.on{opacity:1;transform:translate(-50%,0)}#toast.ok{border-color:#2fbf7166}#toast.err{border-color:#f0566a88}
+
+/* ---------- exibicao ---------- */
+#display{position:fixed;inset:0;background:#000;display:grid;gap:4px;padding:4px}
+#display.g1{grid-template:1fr/1fr}#display.g2{grid-template:1fr/1fr 1fr}
+#display.g3{grid-template:1fr 1fr/1.25fr 1fr}#display.g3 .cell:first-child{grid-row:span 2}#display.g4{grid-template:1fr 1fr/1fr 1fr}
+#display.g1{padding:0}
+.cell{position:relative;overflow:hidden;border-radius:8px;background:#05070b;min-width:0;min-height:0}
+#display.g1 .cell{border-radius:0}
+/* cada "slot" ocupa a area; dois por area para o proximo carregar escondido e entrar com fade */
+.slot{position:absolute;inset:0;overflow:hidden;opacity:0;transition:opacity .5s ease}
+.slot.on{opacity:1;z-index:1}.slot:not(.on){pointer-events:none}  /* o slot escondido (pre-carga) nao pode engolir os cliques do atual */
+/* pagina: desenhada numa tela virtual (ex.: 1920x1080) e reduzida por transform, como se a area fosse uma TV inteira */
+/* a moldura tem o tamanho da tela virtual e corta a sobra do iframe: a barra de rolagem da pagina fica de fora (a roda do mouse continua rolando) */
+.slot .moldura{position:absolute;left:0;top:0;overflow:hidden;background:#fff;transform-origin:0 0}
+.slot iframe{display:block;border:0;background:#fff}
+.slot .moldura.misto,.slot .moldura.misto iframe{background:transparent}
+.slot img,.slot video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+#display.esticar .slot img,#display.esticar .slot video{object-fit:fill}
+.ph{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:10px;color:var(--mut2);font-size:14px;background:repeating-linear-gradient(135deg,#0b0f16 0 14px,#0d121a 14px 28px)}
+.ph svg{width:34px;height:34px;opacity:.6}.ph small{max-width:46ch;text-align:center;font-size:12.5px;padding:0 16px}
+.bar{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:10px 14px 12px;background:linear-gradient(transparent,rgba(3,5,9,.92) 45%);display:flex;align-items:center;gap:10px;font-size:13px;opacity:0;transition:opacity .25s ease;pointer-events:none}
+.bar b{font-weight:650;white-space:nowrap}.bar span{color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+.bar em{font-style:normal;color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap}
+.prog{position:absolute;left:0;bottom:0;z-index:2;height:3px;width:0;background:linear-gradient(90deg,var(--blue),var(--green));opacity:0;transition:opacity .25s ease}
+.bar button{width:32px;height:32px;flex:none;border-radius:8px;display:grid;place-items:center;background:rgba(17,23,34,.9);border:1px solid var(--line2);color:var(--txt)}
+.bar button:hover{background:var(--panel3)}.bar svg{width:16px;height:16px}
+#display.ativo .bar button{pointer-events:auto}
+/* divisorias entre as areas: arrastar muda o tamanho (duplo clique volta ao padrao) */
+.divi{position:absolute;z-index:4;opacity:0;transition:opacity .25s ease;touch-action:none}
+.divi::after{content:"";position:absolute;border-radius:3px;background:#4f8cffaa;transition:background var(--t)}
+.divi:hover::after,#display.arrastando .divi::after{background:var(--blue)}
+.divi.v{top:0;bottom:0;width:16px;margin-left:-8px;left:calc(6px + (100% - 12px) * var(--x));cursor:col-resize}.divi.v::after{top:0;bottom:0;left:6px;width:4px}
+.divi.h{left:0;right:0;height:16px;margin-top:-8px;top:calc(6px + (100% - 12px) * var(--y));cursor:row-resize}.divi.h::after{left:0;right:0;top:6px;height:4px}
+#display.g3 .divi.h{left:calc(8px + (100% - 12px) * var(--x))}
+#display.ativo .divi{opacity:1}#display.arrastando{cursor:col-resize}#display.arrastando iframe{pointer-events:none}
+.fab{position:fixed;top:16px;right:16px;z-index:10;display:flex;gap:8px;opacity:0;transition:opacity .25s ease;pointer-events:none}
+.fab button{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:rgba(17,23,34,.88);border:1px solid var(--line2);backdrop-filter:blur(8px);box-shadow:var(--sh);transition:background var(--t),transform var(--t)}
+.fab button:hover{background:var(--panel3);transform:translateY(-1px)}.fab svg{width:19px;height:19px}
+#display.ativo .bar,#display.ativo .prog,#display.ativo~.fab{opacity:1}#display.ativo~.fab{pointer-events:auto}
+/* iframe engole o mousemove: esta camada invisivel pega o 1o movimento em repouso e sai da frente enquanto a tela esta "ativa" */
+#vigia{position:fixed;inset:0;z-index:5}#display.ativo~#vigia,#display.usando~#vigia{pointer-events:none}
+#display:not(.ativo){cursor:none}
+/* area em uso (login, digitacao): rotacao pausada */
+.pausa{position:absolute;top:10px;left:10px;z-index:3;display:none;align-items:center;gap:8px;padding:6px 12px;border-radius:99px;background:rgba(245,184,74,.92);color:#1d1403;font-size:12.5px;font-weight:700;box-shadow:var(--sh);cursor:pointer;font-family:inherit}
+.pausa:hover{background:#f5b84a}.cell.pausado .pausa{display:flex}.cell.pausado{outline:2px solid #f5b84a;outline-offset:-2px}
+
+/* tema claro: so a configuracao e as janelas; a exibicao na TV continua escura */
+:root[data-tema=claro] :is(#settings,.modal,#toast){--bg:#f4f6fa;--panel:#fff;--panel2:#f2f5f9;--panel3:#e6ebf2;--line:#dde3ec;--line2:#c6cfdc;
+  --txt:#151b26;--mut:#556174;--mut2:#8792a4;--sh:0 6px 20px rgba(20,30,50,.08);color-scheme:light;color:var(--txt)}
+:root[data-tema=claro] body{background:#f4f6fa}
+:root[data-tema=claro] #settings{background:radial-gradient(1200px 600px at 10% -10%,#dbe7ff99,transparent),radial-gradient(900px 500px at 110% 0%,#d6f2e299,transparent)}
+:root[data-tema=claro] .top{background:rgba(244,246,250,.85)}
+:root[data-tema=claro] input:focus{background:#fff}
+:root[data-tema=claro] .modal{background:rgba(20,26,38,.35)}
+:root[data-tema=claro] .mid .th{background:#e9edf3}
+.btn.cafe{background:#ffdd00;border-color:#ffdd00;color:#1a1400;text-decoration:none}.btn.cafe:hover{background:#f2d000}
+.pix{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.pix code{font:600 15px ui-monospace,Consolas,monospace;margin-right:auto;user-select:all}
+#sync .box{width:min(560px,94vw)}.sy-linha{display:flex;gap:10px;align-items:center;margin-top:10px}.sy-linha .btn{flex:none}
+#sy-pinv{font:700 26px ui-monospace,Consolas,monospace;letter-spacing:.25em;user-select:all}#sy-criar{width:100%;justify-content:center}
+#b-sync.on{color:var(--green);border-color:var(--green)}
+#cafe .btn.cafe{width:100%;justify-content:center;margin-top:4px}#cafe .box{width:min(460px,94vw)}#cafe .dica{margin-top:10px}
+.btn.ico-t{width:40px;padding:0;justify-content:center;font-size:12.5px;font-weight:700}
+@media (max-width:980px){.layouts{grid-template-columns:repeat(2,minmax(0,1fr))}.areas,.enq{grid-template-columns:1fr}.top{flex-wrap:wrap;padding:14px 16px}.wrap{padding:20px 16px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+
+<section id="settings" class="hidden">
+  <header class="top">
+    <div class="brand"><div class="logo"><i></i><i></i><i></i></div><div><h1>Painel Rotativo</h1><p>Telas de NOC com links, imagens e vídeos que se revezam</p></div></div>
+    <a class="btn cafe hidden" id="b-cafe" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">☕</span>Me pague um café</a>
+    <a class="btn ghost" href="manual.html" target="_blank" rel="noopener" title="Como usar o painel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/></svg>Manual</a>
+    <button class="btn ghost ico-t" id="b-idioma" title="Idioma: English" aria-label="Idioma: English">EN</button>
+    <button class="btn ghost ico-t" id="b-tema" title="Tema claro" aria-label="Tema claro"></button>
+    <button class="btn ghost" id="b-midia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>Mídia</button>
+    <button class="btn ghost" id="b-sync" title="Sincronizar com outras TVs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16m0 4v-4h-4"/></svg><span id="b-sync-t">Sincronizar</span></button>
+    <button class="btn ghost" id="b-io"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>Importar / Exportar</button>
+    <button class="btn primary" id="b-save"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/></svg>Salvar</button>
+    <button class="btn go" id="b-start"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>Iniciar exibição</button>
+  </header>
+  <main class="wrap">
+    <p class="privado">🔒 Tudo o que você cadastra aqui (links, imagens e vídeos) fica guardado só neste navegador. Outra pessoa, ou outro navegador, abre o painel vazio. Para levar para a TV, use Importar / Exportar.</p>
+    <p class="dica guia">📖 Primeira vez? O <a href="manual.html" target="_blank" rel="noopener">manual</a> explica o passo a passo, o login nos dashboards e os problemas comuns.</p>
+    <section class="sec"><h2>Layout da tela</h2><div class="layouts" id="layouts"></div>
+      <p class="dica">Na exibição, arraste as divisórias entre as áreas para aumentar ou diminuir cada uma (duplo clique volta ao padrão).</p></section>
+    <section class="sec"><h2>Enquadramento</h2>
+      <div class="enq">
+        <div class="card"><h4>Cada área se comporta como uma tela de</h4>
+          <p>A página é desenhada nesse tamanho e reduzida para caber na área: o dashboard aparece inteiro, como em tela cheia, em vez de se espremer e cortar.</p>
+          <div class="seg" id="seg-res"></div></div>
+        <div class="card"><h4>Encaixe na área</h4>
+          <p>Vale para páginas, imagens e vídeos.</p>
+          <div class="seg" id="seg-aj"></div></div>
+      </div>
+    </section>
+    <section class="sec"><h2>Conteúdo de cada área</h2><div class="areas" id="areas"></div>
+      <p class="dica">Cada item fica na tela pelo tempo definido (30s, 5m, 1h ou 1:30) e passa para o próximo. Use um link (Zabbix, Grafana, YouTube…) ou o botão de mídia para enviar e escolher imagens e vídeos. Vídeos do YouTube e enviados tocam sem som e em loop. Sites que bloqueiam exibição em iframe (X-Frame-Options) aparecem em branco: libere o embed no próprio sistema.</p></section>
+  </main>
+</section>
+
+<section id="display" class="hidden"></section>
+<div id="vigia" class="hidden"></div>
+<div class="fab hidden" id="fab">
+  <button id="b-fs" title="Tela cheia (F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/></svg></button>
+  <button id="b-back" title="Configurar (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+</div>
+
+<!-- importar / exportar -->
+<div class="modal hidden" id="modal" role="dialog" aria-modal="true" aria-labelledby="m-t">
+  <div class="box">
+    <div class="box-h"><div><h3 id="m-t">Importar / Exportar configuração</h3>
+      <p>Baixe um backup ou leve a configuração para outro navegador ou TV. Para importar, cole ou abra um arquivo .yml ou .json e clique em Aplicar. Imagens e vídeos não vão no arquivo: envie de novo no outro navegador.</p></div>
+      <div class="seg" id="m-fmt"><button data-f="yaml" class="on">YAML</button><button data-f="json">JSON</button></div></div>
+    <textarea id="m-txt" spellcheck="false"></textarea>
+    <div class="box-f">
+      <div class="esq"><button class="btn ghost sm" id="m-down">Baixar arquivo</button><button class="btn ghost sm" id="m-open">Abrir arquivo…</button><button class="btn ghost sm" id="m-copy">Copiar</button></div>
+      <button class="btn" id="m-cancel">Cancelar</button><button class="btn primary" id="m-apply">Aplicar e salvar</button></div>
+    <input type="file" id="m-file" accept=".yml,.yaml,.json,text/yaml,application/json" class="hidden">
+  </div>
+</div>
+
+<!-- biblioteca de midia -->
+<div class="modal hidden" id="midia" role="dialog" aria-modal="true" aria-labelledby="md-t">
+  <div class="box larga">
+    <div class="box-h"><div><h3 id="md-t">Mídia</h3><p id="md-sub">Imagens e vídeos guardados neste navegador (só você vê).</p></div>
+      <button class="ico" id="md-x" title="Fechar (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <label class="drop" id="md-drop">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0-4 4m4-4 4 4"/><path d="M20 16v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2"/></svg>
+      <div><b>Arraste imagens ou vídeos aqui</b><span>PNG, JPG, GIF, WEBP, SVG, MP4, WEBM. Vários de uma vez.</span></div>
+      <span class="btn primary sm">Escolher arquivos</span>
+      <input type="file" id="md-file" multiple accept="image/*,video/mp4,video/webm,video/ogg,video/quicktime" class="hidden">
+    </label>
+    <div class="grade" id="md-grade"></div>
+  </div>
+</div>
+<!-- me pague um cafe -->
+<div class="modal hidden" id="cafe" role="dialog" aria-modal="true" aria-labelledby="cf-t">
+  <div class="box">
+    <div class="box-h"><div><h3 id="cf-t">☕ Me pague um café</h3><p>Gostou do painel? Qualquer valor ajuda a manter o projeto.</p></div>
+      <button class="ico" id="cf-x" title="Fechar (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <a class="btn cafe hidden" id="cf-link" target="_blank" rel="noopener noreferrer">Cartão, Apple Pay ou Google Pay</a>
+    <div class="pix hidden" id="cf-pix"><b>Pix</b><code id="cf-chave"></code><button class="btn sm" id="cf-copiar">Copiar chave</button></div>
+    <p class="dica hidden" id="cf-dica">No app do banco: Pix → Pagar com chave → cole a chave.</p>
+  </div>
+</div>
+<!-- sala de sincronizacao -->
+<div class="modal hidden" id="sync" role="dialog" aria-modal="true" aria-labelledby="sy-t">
+  <div class="box">
+    <div class="box-h"><div><h3 id="sy-t">Sincronizar TVs</h3>
+      <p>Navegadores na mesma sala recebem cada alteração na hora. A configuração é cifrada neste navegador antes de sair: o servidor só repassa dados embaralhados, sem a chave, e não grava nada em disco. Imagens e vídeos enviados não vão junto.</p></div>
+      <button class="ico" id="sy-x" title="Fechar (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div id="sy-fora">
+      <button class="btn primary" id="sy-criar">Criar sala com a configuração atual</button>
+      <p class="dica">Ou entre numa sala que já existe com o PIN gerado no outro navegador:</p>
+      <div class="sy-linha"><input id="sy-pin" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="PIN de 6 dígitos"><button class="btn" id="sy-entrar">Entrar na sala</button></div>
+      <p class="dica">Ao entrar, a configuração deste navegador é trocada pela da sala.</p>
+    </div>
+    <div id="sy-dentro" class="hidden">
+      <p class="dica" id="sy-status"></p>
+      <p class="dica">Link da TV: abra em qualquer navegador e ele já entra na sala e começa a exibição. Quem tiver o link entra na sala: trate como senha.</p>
+      <div class="sy-linha"><input id="sy-link" readonly><button class="btn sm" id="sy-copiar">Copiar</button></div>
+      <p class="dica">Sem copiar o link: gere um PIN e digite no outro navegador (vale 5 minutos).</p>
+      <div class="sy-linha"><button class="btn" id="sy-gerar">Gerar PIN</button><code id="sy-pinv" class="hidden"></code></div>
+      <div class="box-f"><button class="btn ghost sm" id="sy-sair">Sair da sala</button></div>
+    </div>
+  </div>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="util.js"></script>
+<script src="en.js"></script>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const NOMES = ["Uma área", "Duas áreas", "Três áreas", "Quatro áreas"];
+const SUB = ["Tela inteira", "Lado a lado", "1 grande + 2 empilhadas", "Grade 2 × 2"];
+const RES = [["auto", "Tela da TV", "a resolução atual"], ["1280x720", "HD", "1280 × 720"], ["1920x1080", "Full HD", "1920 × 1080"],
+             ["2560x1440", "QHD", "2560 × 1440"], ["3840x2160", "4K", "3840 × 2160"]];
+const AJ = [["conter", "Conter", "inteiro, sem cortar"], ["esticar", "Esticar", "preenche a área toda"]];
+const ICO = {
+  up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg>',
+  down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
+  del: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  midia: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>',
+  vazio: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>',
+  recarregar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>',
+  abrir: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
+  play: '<svg viewBox="0 0 24 24" fill="currentColor" width="28" height="28" style="color:#ffffffaa"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>',
+};
+let cfg = padrao();
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const temLinks = c => c.quadrants.slice(0, c.layout).some(q => q.links.some(l => urlOk(l.url)));
+const bytes = n => n < 2 ** 20 ? (n / 1024).toFixed(0) + " KB" : n < 2 ** 30 ? (n / 2 ** 20).toFixed(1) + " MB" : (n / 2 ** 30).toFixed(2) + " GB";
+const ehYoutube = u => /^https?:\/\/([\w-]+\.)?(youtube\.com|youtu\.be|youtube-nocookie\.com)\//i.test(u);
+const rotulo = u => !u ? "" : ehYoutube(u) ? "youtube" : tipoMidia(u);
+const TAG = {youtube: "YouTube", imagem: "Imagem", video: "Vídeo", pagina: "Página"};
+
+function toast(msg, tipo = "ok") {
+  const t = $("#toast"); t.textContent = msg; t.className = "on " + tipo;
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.className = "", tipo === "err" ? 5000 : 2600);
+}
+
+// resposta da API: sempre tenta JSON e explica quando vem outra coisa (proxy, endereco errado)
+async function api(caminho, opcoes) {
+  const r = await fetch(caminho, opcoes), txt = await r.text();
+  let d; try { d = JSON.parse(txt); }
+  catch { throw new Error(`o servidor respondeu HTTP ${r.status} sem JSON (proxy ou endereço errado?): ${txt.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 90)}`); }
+  if (!r.ok) throw new Error(d.erro || "HTTP " + r.status);
+  return d;
+}
+/* ---------- armazenamento: tudo fica no navegador de cada pessoa, nada vai para o servidor ---------- */
+const CHAVE = "rotativo-config";
+async function salvar(mode) {
+  cfg.mode = mode; cfg = normalizar(cfg);
+  try { localStorage.setItem(CHAVE, JSON.stringify(cfg)); }
+  catch (e) { throw new Error("o navegador não deixou guardar (" + e.name + ")"); }
+  enviarSala();
+}
+// imagens e videos: arquivos no IndexedDB; na tela viram enderecos blob: (validos so nesta aba)
+const banco = new Promise((ok, erro) => {
+  const r = indexedDB.open("rotativo", 1);
+  r.onupgradeneeded = () => r.result.createObjectStore("midia", {keyPath: "nome"});
+  r.onsuccess = () => ok(r.result); r.onerror = () => erro(r.error); r.onblocked = () => erro(new Error("banco de mídia em uso por outra aba"));
+});
+async function loja(modo, f) {
+  const t = (await banco).transaction("midia", modo), r = f(t.objectStore("midia"));
+  return new Promise((ok, erro) => { t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => erro(t.error || new Error("falhou")); });
+}
+const blobs = new Map();  // "midia/<nome>" -> blob:...
+const endereco = u => blobs.get(u) || u;
+let biblioteca = [];
+async function lerBiblioteca() {
+  const itens = await loja("readonly", s => s.getAll());
+  biblioteca = itens.map(m => {
+    const url = "midia/" + m.nome; if (!blobs.has(url)) blobs.set(url, URL.createObjectURL(m.blob));
+    return {nome: m.nome, url, tipo: m.tipo, tamanho: m.tamanho, data: m.data};
+  }).sort((a, b) => b.data - a.data);
+}
+
+/* ---------- configuracao ---------- */
+function telaConfig() {
+  pararExibicao();
+  $("#display").classList.add("hidden"); $("#fab").classList.add("hidden"); $("#vigia").classList.add("hidden"); $("#settings").classList.remove("hidden");
+  desenharLayouts(); desenharEnquadramento(); desenharAreas();
+}
+
+function desenharLayouts() {
+  $("#layouts").innerHTML = [1, 2, 3, 4].map(n => `<button class="layout ${cfg.layout === n ? "on" : ""}" data-n="${n}" aria-pressed="${cfg.layout === n}">
+    <div class="mini l${n}">${"<i></i>".repeat(n)}</div><b>${NOMES[n - 1]}</b><span>${SUB[n - 1]}</span></button>`).join("");
+}
+function desenharEnquadramento() {
+  const seg = (lista, atual) => lista.map(([v, n, s]) => `<button data-v="${v}" class="${atual === v ? "on" : ""}" aria-pressed="${atual === v}">${n}<small>${s}</small></button>`).join("");
+  $("#seg-res").innerHTML = seg(RES, cfg.tela.resolucao);
+  $("#seg-aj").innerHTML = seg(AJ, cfg.tela.ajuste);
+}
+$("#seg-res").addEventListener("click", e => { const b = e.target.closest("[data-v]"); if (b) { cfg.tela.resolucao = b.dataset.v; desenharEnquadramento(); } });
+$("#seg-aj").addEventListener("click", e => { const b = e.target.closest("[data-v]"); if (b) { cfg.tela.ajuste = b.dataset.v; desenharEnquadramento(); } });
+
+function desenharAreas() {
+  $("#areas").innerHTML = cfg.quadrants.slice(0, cfg.layout).map((q, a) => `<article class="area">
+    <div class="area-h"><span class="num">${a + 1}</span><h3>Área ${a + 1}</h3><small>${q.links.length} ${q.links.length === 1 ? "item" : "itens"}</small></div>
+    <div class="links">${q.links.length ? q.links.map((l, i) => `<div class="link" data-a="${a}" data-i="${i}">
+        <div class="f"><label>Nome (opcional)</label><input data-k="title" value="${esc(l.title)}" placeholder="Ex.: Zabbix"></div>
+        <div class="f"><label>Tempo na tela</label><input data-k="duration" value="${mostrarTempo(l.duration)}" placeholder="30s, 5m, 1:30" title="Aceita 30, 30s, 5m, 1h30m ou 1:30 (mínimo 5 s)"></div>
+        <div class="f"><label>Zoom</label><input data-k="zoom" value="${l.zoom || 100}%" title="25% a 400%: aumenta ou diminui a página, imagem ou vídeo nesta área (fica salvo)"></div>
+        <div class="acts"><button class="ico" data-op="up" title="Subir" ${i ? "" : "disabled"}>${ICO.up}</button>
+          <button class="ico" data-op="down" title="Descer" ${i < q.links.length - 1 ? "" : "disabled"}>${ICO.down}</button>
+          <button class="ico del" data-op="del" title="Remover">${ICO.del}</button></div>
+        <div class="f url"><label>Link ou mídia ${l.url ? `<span class="tag ${rotulo(l.url)}">${TAG[rotulo(l.url)]}</span>` : ""}</label>
+          <div class="inline"><input data-k="url" value="${esc(l.url)}" placeholder="http://192.168.0.10/zabbix  ou escolha uma mídia →" class="${l.url && !urlOk(l.url) ? "bad" : ""}">
+          <button class="ico box2" data-op="midia" title="Escolher ou enviar imagem / vídeo">${ICO.midia}</button></div></div>
+      </div>`).join("") : `<div class="vazio-l">Nada nesta área ainda.</div>`}</div>
+    <button class="btn add" data-add="${a}">${ICO.plus}Adicionar item</button></article>`).join("");
+}
+
+$("#layouts").addEventListener("click", e => {
+  const b = e.target.closest(".layout"); if (!b) return;
+  cfg.layout = Number(b.dataset.n); desenharLayouts(); desenharAreas();
+});
+$("#areas").addEventListener("input", e => {
+  const inp = e.target, row = inp.closest(".link"); if (!row) return;
+  const l = cfg.quadrants[row.dataset.a].links[row.dataset.i], k = inp.dataset.k;
+  if (k === "duration") { const s = lerTempo(inp.value); inp.classList.toggle("bad", s == null || s < 5); if (s >= 5) l.duration = Math.min(86400, s); return; }
+  if (k === "zoom") { const z = parseInt(inp.value, 10); const ok = z >= 25 && z <= 400; inp.classList.toggle("bad", !ok); if (ok) l.zoom = z; return; }
+  l[k] = inp.value;
+  if (k === "url") inp.classList.toggle("bad", !!inp.value && !urlOk(inp.value.trim()));
+});
+$("#areas").addEventListener("focusout", e => {
+  const inp = e.target, row = inp.closest(".link"); if (!row) return;
+  const l = cfg.quadrants[row.dataset.a].links[row.dataset.i];
+  if (inp.dataset.k === "duration") { inp.value = mostrarTempo(l.duration); inp.classList.remove("bad"); }  // "90" -> "1m 30s"
+  if (inp.dataset.k === "zoom") { inp.value = (l.zoom || 100) + "%"; inp.classList.remove("bad"); }
+  if (inp.dataset.k === "url") {  // atualiza a etiqueta (Página / YouTube / Imagem / Vídeo)
+    const lab = row.querySelector(".url label"), r = rotulo(l.url.trim());
+    lab.innerHTML = "Link ou mídia " + (r ? `<span class="tag ${r}">${TAG[r]}</span>` : "");
+  }
+});
+$("#areas").addEventListener("click", e => {
+  const add = e.target.closest("[data-add]");
+  if (add) {
+    const a = Number(add.dataset.add); cfg.quadrants[a].links.push({title: "", url: "", duration: 15, zoom: 100}); desenharAreas();
+    const ins = document.querySelectorAll(`.link[data-a="${a}"] input[data-k="url"]`); ins[ins.length - 1]?.focus(); return;
+  }
+  const op = e.target.closest("[data-op]"); if (!op) return;
+  const row = op.closest(".link"), ls = cfg.quadrants[row.dataset.a].links, i = Number(row.dataset.i);
+  if (op.dataset.op === "midia") return abrirMidia(ls[i]);
+  if (op.dataset.op === "del") ls.splice(i, 1);
+  else { const j = op.dataset.op === "up" ? i - 1 : i + 1; [ls[i], ls[j]] = [ls[j], ls[i]]; }
+  desenharAreas();
+});
+
+function limpar() { cfg.quadrants.forEach(q => q.links.forEach(l => { l.url = l.url.trim(); l.title = l.title.trim(); })); }
+function invalidos() { return cfg.quadrants.slice(0, cfg.layout).flatMap(q => q.links).filter(l => l.url && !urlOk(l.url)).length; }
+
+$("#b-save").onclick = async () => {
+  limpar(); const ruins = invalidos();
+  try { await salvar("settings"); desenharAreas(); toast(ruins ? `Salvo. ${ruins} item(ns) com link inválido serão ignorados na exibição.` : "Configuração salva", ruins ? "err" : "ok"); }
+  catch (e) { toast("Não salvou: " + e.message, "err"); }
+};
+$("#b-start").onclick = async () => {
+  limpar();
+  if (!temLinks(cfg)) return toast("Cadastre ao menos um link http(s) ou uma mídia", "err");
+  const http = location.protocol === "https:" && cfg.quadrants.slice(0, cfg.layout).flatMap(q => q.links).filter(l => /^http:/i.test(l.url)).length;
+  if (http) toast(`${http} link(s) http nesta página https: libere "Conteúdo não seguro" e "Acesso à rede local" nas configurações do site (cadeado) ou use o endereço http da rede`, "err");
+  try { await salvar("display"); telaExibicao(); } catch (e) { toast("Não salvou: " + e.message, "err"); }
+};
+
+/* ---------- importar / exportar (YAML ou JSON) ---------- */
+let formato = "yaml";
+const exportavel = () => ({layout: cfg.layout, mode: cfg.mode, tela: cfg.tela, quadrants: cfg.quadrants});
+const textoExport = () => formato === "yaml" ? "# Painel Rotativo: configuração\n" + paraYaml(exportavel()) + "\n" : JSON.stringify(exportavel(), null, 2);
+function mostrarFormato() {
+  document.querySelectorAll("#m-fmt button").forEach(b => b.classList.toggle("on", b.dataset.f === formato));
+  $("#m-txt").value = textoExport();
+}
+const abrirModal = id => { $(id).classList.remove("hidden"); };
+const fecharModais = () => { document.querySelectorAll(".modal").forEach(m => m.classList.add("hidden")); escolhendo = null; };
+$("#b-io").onclick = () => { mostrarFormato(); abrirModal("#modal"); $("#m-txt").focus(); };
+$("#m-fmt").addEventListener("click", e => { const b = e.target.closest("[data-f]"); if (b) { formato = b.dataset.f; mostrarFormato(); } });
+$("#m-cancel").onclick = fecharModais;
+document.querySelectorAll(".modal").forEach(m => m.addEventListener("click", e => { if (e.target === m) fecharModais(); }));
+$("#m-copy").onclick = async () => { try { await navigator.clipboard.writeText($("#m-txt").value); toast("Copiado"); } catch { $("#m-txt").select(); toast("Selecionado: use Ctrl+C"); } };
+$("#m-down").onclick = () => {
+  const ext = formato === "yaml" ? "yml" : "json", a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([$("#m-txt").value], {type: formato === "yaml" ? "text/yaml" : "application/json"}));
+  a.download = `painel-rotativo-${new Date().toISOString().slice(0, 10)}.${ext}`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$("#m-open").onclick = () => $("#m-file").click();
+$("#m-file").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  $("#m-txt").value = await f.text(); e.target.value = "";
+  formato = /\.json$/i.test(f.name) ? "json" : "yaml";
+  document.querySelectorAll("#m-fmt button").forEach(b => b.classList.toggle("on", b.dataset.f === formato));
+  toast(`"${f.name}" carregado: confira e clique em Aplicar`);
+};
+$("#m-apply").onclick = async () => {
+  let novo; try { novo = lerConfigTexto($("#m-txt").value); } catch (e) { return toast("Arquivo inválido: " + e.message, "err"); }
+  if (!novo || typeof novo !== "object" || Array.isArray(novo)) return toast("Arquivo inválido: esperado layout, tela e quadrants", "err");
+  const antes = cfg; cfg = novo;
+  try { await salvar("settings"); fecharModais(); telaConfig(); toast("Configuração importada"); }
+  catch (e) { cfg = antes; toast("Não aplicou: " + e.message, "err"); }
+};
+
+/* ---------- biblioteca de midia ---------- */
+let escolhendo = null;  // item (link) que vai receber a midia escolhida; null = so gerenciar
+async function abrirMidia(item = null) {
+  escolhendo = item;
+  $("#md-sub").textContent = item ? "Clique numa imagem ou vídeo para usar neste item, ou envie um novo." : "Imagens e vídeos guardados neste navegador (só você vê).";
+  $("#midia .box").classList.toggle("escolher", !!item);
+  abrirModal("#midia"); await listarMidia();
+}
+$("#b-midia").onclick = () => abrirMidia();
+$("#md-x").onclick = fecharModais;
+
+async function listarMidia() {
+  try { await lerBiblioteca(); } catch (e) { toast("Não listou a mídia: " + e.message, "err"); }
+  const usadas = new Set(cfg.quadrants.flatMap(q => q.links.map(l => l.url)));
+  $("#md-grade").innerHTML = biblioteca.length ? biblioteca.map(m => `<div class="mid" data-url="${esc(m.url)}" tabindex="0" role="button">
+      <div class="th">${m.tipo === "video" ? `<video src="${esc(endereco(m.url))}#t=1" muted preload="metadata"></video>` : `<img src="${esc(endereco(m.url))}" alt="" loading="lazy">`}</div>
+      ${usadas.has(m.url) ? `<span class="uso">em uso</span>` : ""}
+      <button class="ico apagar del" data-apagar="${esc(m.nome)}" title="Apagar">${ICO.del}</button>
+      <div class="in"><b title="${esc(m.nome)}">${esc(m.nome.replace(/^\d+-/, ""))}</b><small>${m.tipo === "video" ? "Vídeo" : "Imagem"} · ${bytes(m.tamanho)}</small></div></div>`).join("")
+    : `<div class="vazio-m">Nenhuma mídia ainda. Envie imagens ou vídeos acima.</div>`;
+}
+
+// duracao do video (para preencher o "tempo na tela" sozinho)
+const duracaoVideo = url => new Promise(ok => {
+  const v = document.createElement("video"); v.preload = "metadata"; v.muted = true;
+  v.onloadedmetadata = () => ok(isFinite(v.duration) ? Math.round(v.duration) : null); v.onerror = () => ok(null);
+  setTimeout(() => ok(null), 8000); v.src = url;
+});
+async function usarMidia(url) {
+  const item = escolhendo; if (!item) return;
+  item.url = url;
+  if (!item.title) item.title = decodeURIComponent(url.split("/").pop()).replace(/^\d+-/, "").replace(/\.\w+$/, "").replace(/-/g, " ");
+  if (tipoMidia(url) === "video") { const s = await duracaoVideo(endereco(url)); if (s) item.duration = Math.min(86400, Math.max(5, s)); }
+  fecharModais(); desenharAreas();
+  toast(tipoMidia(url) === "video" ? `Vídeo escolhido: tempo na tela = duração do vídeo (${mostrarTempo(item.duration)}). Clique em Salvar.` : "Imagem escolhida. Clique em Salvar.");
+}
+$("#md-grade").addEventListener("click", async e => {
+  const ap = e.target.closest("[data-apagar]");
+  if (ap) {
+    e.stopPropagation();
+    const nome = ap.dataset.apagar, url = "midia/" + nome;
+    const uso = cfg.quadrants.flatMap(q => q.links).filter(l => l.url === url).length;
+    if (ap.dataset.confirma !== "1") {  // 2 cliques para apagar, sem caixa de dialogo do navegador
+      ap.dataset.confirma = "1"; ap.style.color = "var(--red)";
+      return toast(uso ? `Em uso em ${uso} item(ns). Clique de novo para apagar mesmo assim.` : "Clique de novo para apagar.", "err");
+    }
+    try { await loja("readwrite", s => s.delete(nome)); URL.revokeObjectURL(blobs.get(url)); blobs.delete(url); toast("Apagado"); }
+    catch (er) { toast("Não apagou: " + er.message, "err"); }
+    return listarMidia();
+  }
+  const m = e.target.closest(".mid"); if (m && escolhendo) usarMidia(m.dataset.url);
+});
+$("#md-grade").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.classList.contains("mid") && escolhendo) usarMidia(e.target.dataset.url); });
+
+// "envio": o arquivo e guardado no IndexedDB deste navegador (nao sai da maquina)
+async function enviar(arquivo) {
+  const nome = nomeMidia(arquivo.name);
+  if (!nome) { toast(`${arquivo.name}: tipo não aceito`, "err"); return null; }
+  navigator.storage?.persist?.();  // pede para o navegador nao apagar sozinho quando faltar espaco
+  try { await loja("readwrite", s => s.put({nome, blob: arquivo, tipo: tipoMidia(nome), tamanho: arquivo.size, data: Date.now()})); }
+  catch (e) { toast(`Não guardou ${arquivo.name}: ${e.message}`, "err"); return null; }
+  return {url: "midia/" + nome};
+}
+async function enviarVarios(lista) {
+  const feitos = [];
+  for (const f of lista) feitos.push(await enviar(f));  // um por vez: nao satura a rede da TV
+  await listarMidia();
+  const bons = feitos.filter(Boolean);
+  if (escolhendo && bons.length === 1) usarMidia(bons[0].url);  // escolhendo para um item e mandou um arquivo: ja usa
+  else if (bons.length) toast(`${bons.length} arquivo(s) enviado(s)`);
+}
+$("#md-file").onchange = e => { enviarVarios([...e.target.files]); e.target.value = ""; };
+const drop = $("#md-drop");
+["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("sobre"); }));
+["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("sobre"); }));
+drop.addEventListener("drop", e => enviarVarios([...e.dataTransfer.files]));
+
+/* ---------- exibicao ---------- */
+let areas = [];  // um controlador por area (rotacao, pausa)
+function pararExibicao() { areas.forEach(a => a.parar()); areas = []; $("#display").innerHTML = ""; }
+
+// tamanho da "tela virtual" de cada area: a propria TV (auto) ou a resolucao escolhida.
+// O zoom do item divide a tela virtual: 125% = pagina desenhada em uma tela 1,25x menor, logo tudo maior.
+const telaVirtual = () => cfg.tela.resolucao === "auto" ? [innerWidth, innerHeight] : cfg.tela.resolucao.split("x").map(Number);
+function enquadrar(cell) {
+  const w = cell.clientWidth, h = cell.clientHeight; if (!w || !h) return;
+  const [bw, bh] = telaVirtual();
+  cell.querySelectorAll(".slot").forEach(slot => {
+    const z = (Number(slot.dataset.zoom) || 100) / 100, f = slot.querySelector(".moldura"), m = slot.querySelector("img, video");
+    if (f) {
+      const vw = Math.round(bw / z), vh = Math.round(bh / z), e = encaixe(w, h, vw, vh, cfg.tela.ajuste);
+      f.style.width = vw + "px"; f.style.height = vh + "px";
+      f.firstChild.style.width = vw + SOBRA + "px"; f.firstChild.style.height = vh + SOBRA + "px";
+      f.style.transform = `translate(${e.ox}px, ${e.oy}px) scale(${e.sx}, ${e.sy})`;
+    }
+    if (m) m.style.transform = z === 1 ? "" : `scale(${z})`;
+  });
+}
+const SOBRA = 24;  // px a mais no iframe, cortados pela moldura: cabe a barra de rolagem (15-17 px) de baixo e da direita
+const observador = new ResizeObserver(ents => ents.forEach(en => enquadrar(en.target)));
+
+// conteudo de um slot conforme o tipo: pagina (iframe na tela virtual), imagem ou video
+function preencher(slot, l) {
+  slot.dataset.zoom = l.zoom || 100;
+  if (slot.dataset.url === l.url) return enquadrar(slot.parentElement);
+  slot.dataset.url = l.url;
+  const tipo = tipoMidia(l.url);
+  if (tipo === "imagem") slot.innerHTML = `<img src="${esc(endereco(l.url))}" alt="">`;
+  else if (tipo === "video") {
+    slot.innerHTML = `<video src="${esc(endereco(l.url))}" autoplay muted loop playsinline preload="auto"></video>`;
+    slot.querySelector("video").play().catch(() => {});
+  } else {
+    // allow: autoplay/tela cheia para players (YouTube) e rede local (Chrome pede permissao para site publico abrir IP da rede).
+    // O referrer vai so a origem: o YouTube recusa o embed sem ele (erro 153)
+    const f = document.createElement("iframe");
+    f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write; local-network-access; local-network"; f.allowFullscreen = true;
+    f.referrerPolicy = "strict-origin-when-cross-origin"; f.src = paraEmbed(l.url);
+    const mold = document.createElement("div"); mold.className = "moldura"; mold.appendChild(f);
+    slot.replaceChildren(mold);
+    // link http numa pagina https: o navegador so mostra se "Conteudo nao seguro" estiver permitido para este site.
+    // O aviso fica atras do iframe transparente: some sozinho quando a pagina carrega, aparece se for bloqueada.
+    if (location.protocol === "https:" && /^http:/i.test(l.url)) {
+      mold.classList.add("misto");
+      slot.insertAdjacentHTML("afterbegin", `<div class="ph">${ICO.vazio}<span>Link http bloqueado numa página https</span>
+        <small>No Chrome: cadeado ao lado do endereço → Configurações do site → Conteúdo não seguro e Acesso à rede local → Permitir, e recarregue. Ou abra o painel pelo endereço http da rede.</small></div>`);
+    }
+  }
+  enquadrar(slot.parentElement);
+}
+function esvaziar(slot) { slot.replaceChildren(); slot.dataset.url = ""; }  // para video/pagina escondidos
+
+const PAUSA_MAX = 5 * 60 * 1000;  // usando a area (login): rotacao parada; volta sozinha depois de 5 min
+function criarArea(cell, links) {
+  // dois slots: o proximo carrega escondido e entra com fade, sem tela branca na troca
+  cell.innerHTML = `<div class="slot"></div><div class="slot"></div><button class="pausa">⏸ Em uso: rotação pausada · clique aqui para voltar</button>
+    <div class="bar"><b></b><span></span><em></em><button data-acao="recarregar" title="Atualizar esta área">${ICO.recarregar}</button><button data-acao="abrir" title="Abrir em nova aba (para fazer login)">${ICO.abrir}</button></div><div class="prog"></div>`;
+  observador.observe(cell);
+  const [s1, s2] = cell.querySelectorAll(".slot"), bar = cell.querySelector(".bar"), prog = cell.querySelector(".prog");
+  const rodar = links.length > 1;
+  let i = -1, atual = s2, timers = [], pausado = false, limite;
+  const limpar = () => { timers.forEach(clearTimeout); timers = []; };
+  const agendar = l => {  // barra de progresso, pre-carga 4 s antes e troca
+    prog.style.transition = "none"; prog.style.width = "0";
+    if (!rodar) return;
+    requestAnimationFrame(() => requestAnimationFrame(() => { prog.style.transition = `width ${l.duration}s linear`; prog.style.width = "100%"; }));
+    timers.push(setTimeout(() => preencher(atual === s1 ? s2 : s1, links[(i + 1) % links.length]), Math.max(0, l.duration - 4) * 1000));
+    timers.push(setTimeout(passo, l.duration * 1000));
+  };
+  const passo = () => {
+    i = (i + 1) % links.length;
+    const l = links[i], prox = atual === s1 ? s2 : s1, saiu = atual;
+    preencher(prox, l);
+    const v = prox.querySelector("video"); if (v) { v.currentTime = 0; v.play().catch(() => {}); }  // video sempre do comeco
+    prox.classList.add("on"); if (prox !== saiu) saiu.classList.remove("on"); atual = prox;
+    // o que saiu de cena e descarregado depois do fade: video escondido nao fica tocando nem gastando CPU
+    if (rodar && saiu !== prox) timers.push(setTimeout(() => { if (saiu !== atual) esvaziar(saiu); }, 700));
+    bar.querySelector("b").textContent = l.title || (/^midia\//.test(l.url) ? l.url.slice(6).replace(/^\d+-/, "") : new URL(l.url).host);
+    bar.querySelector("span").textContent = l.url;
+    bar.querySelector("em").textContent = (rodar ? `${i + 1}/${links.length} · ${mostrarTempo(l.duration)}` : "") + ((l.zoom || 100) !== 100 ? ` · zoom ${l.zoom}%` : "");
+    agendar(l);
+  };
+  cell.querySelector(".bar").addEventListener("click", e => {
+    const b = e.target.closest("[data-acao]"); if (!b) return;
+    if (b.dataset.acao === "abrir") return window.open(endereco(links[i].url), "_blank", "noopener");
+    esvaziar(atual); preencher(atual, links[i]);  // recria a pagina/imagem/video do item atual (o tempo segue contando)
+  });
+  // tira o foco do painel desta area: a rotacao volta e a camada que vigia o mouse retorna
+  const soltar = () => { if (cell.contains(document.activeElement)) document.activeElement.blur(); $("#display").classList.remove("usando"); area.retomar(); };
+  cell.querySelector(".pausa").addEventListener("click", soltar);
+  const area = {
+    cell,
+    pausar() {
+      if (pausado || !rodar) return;
+      pausado = true; limpar(); cell.classList.add("pausado");
+      prog.style.width = getComputedStyle(prog).width; prog.style.transition = "none";  // congela a barra
+      // o slot escondido pode estar pre-carregando o proximo: descarrega para nao gastar a TV
+      const outro = atual === s1 ? s2 : s1; if (outro !== atual) esvaziar(outro);
+      clearTimeout(limite); limite = setTimeout(soltar, PAUSA_MAX);
+    },
+    retomar() {
+      if (!pausado) return;
+      pausado = false; clearTimeout(limite); cell.classList.remove("pausado");
+      agendar(links[i]);  // o item atual ganha o tempo inteiro de novo
+    },
+    parar() { limpar(); clearTimeout(limite); },
+  };
+  passo();
+  return area;
+}
+
+function telaExibicao() {
+  pararExibicao(); observador.disconnect();
+  $("#settings").classList.add("hidden"); fecharModais();
+  const d = $("#display"); d.className = `g${cfg.layout} ${cfg.tela.ajuste}`; d.removeAttribute("style");
+  $("#fab").classList.remove("hidden"); $("#vigia").classList.remove("hidden");
+  cfg.quadrants.slice(0, cfg.layout).forEach(q => {
+    const links = q.links.filter(l => urlOk(l.url)), cell = document.createElement("div");
+    cell.className = "cell"; d.appendChild(cell);
+    if (!links.length) { cell.innerHTML = `<div class="ph">${ICO.vazio}<span>Área sem conteúdo</span></div>`; return; }
+    areas.push(criarArea(cell, links));
+  });
+  if (cfg.layout > 1) d.insertAdjacentHTML("beforeend", `<div class="divi v" data-k="divX" title="Arraste para mudar o tamanho"></div>`
+    + (cfg.layout > 2 ? `<div class="divi h" data-k="divY" title="Arraste para mudar o tamanho"></div>` : ""));
+  aplicarDivisao();
+}
+
+// tamanho das areas: fracao da largura (divX) e da altura (divY) do #display; padrao do layout quando nao arrastou
+function aplicarDivisao() {
+  const d = $("#display"), n = cfg.layout; if (n === 1) return;
+  const x = cfg.tela.divX ?? (n === 3 ? 1.25 / 2.25 : .5), y = cfg.tela.divY ?? .5;
+  d.style.gridTemplateColumns = `${x}fr ${1 - x}fr`; d.style.setProperty("--x", x);
+  if (n > 2) { d.style.gridTemplateRows = `${y}fr ${1 - y}fr`; d.style.setProperty("--y", y); }
+}
+const salvarDivisao = () => salvar("display").catch(e => toast("Não salvou: " + e.message, "err"));
+$("#display").addEventListener("pointerdown", e => {
+  const h = e.target.closest(".divi"); if (!h) return;
+  e.preventDefault(); h.setPointerCapture(e.pointerId);
+  const d = $("#display"), r = d.getBoundingClientRect(), k = h.dataset.k;
+  d.classList.add("arrastando"); d.style.cursor = getComputedStyle(h).cursor;  // iframes nao engolem o arrasto
+  h.onpointermove = ev => {
+    const f = k === "divX" ? (ev.clientX - r.left - 6) / (r.width - 12) : (ev.clientY - r.top - 6) / (r.height - 12);
+    cfg.tela[k] = Math.round(Math.min(.9, Math.max(.1, f)) * 1000) / 1000; aplicarDivisao(); acordar();
+  };
+  h.onpointerup = h.onpointercancel = () => { h.onpointermove = h.onpointerup = h.onpointercancel = null; d.classList.remove("arrastando"); d.style.cursor = ""; salvarDivisao(); };
+});
+$("#display").addEventListener("dblclick", e => {
+  const h = e.target.closest(".divi"); if (!h) return;
+  delete cfg.tela[h.dataset.k]; $("#display").style.gridTemplateColumns = $("#display").style.gridTemplateRows = ""; aplicarDivisao(); salvarDivisao();
+});
+
+// Digitar dentro de uma area (login): com o foco dentro de um iframe, aquela area pausa a rotacao.
+// Ao clicar fora (o painel recebe o foco de volta) ou trocar para outra area, a rotacao segue. Checa a cada 0,5 s
+// porque ir de um iframe direto para outro nao gera evento nenhum na pagina do painel.
+setInterval(() => {
+  if (!areas.length) return;
+  const f = document.activeElement && document.activeElement.tagName === "IFRAME" ? document.activeElement : null;  // hasFocus() nao serve: e true com foco no iframe filho
+  areas.forEach(a => f && a.cell.contains(f) ? a.pausar() : a.retomar());
+  $("#display").classList.toggle("usando", !!f);  // navegando/digitando num painel: a camada que vigia o mouse sai da frente
+}, 500);
+addEventListener("resize", () => document.querySelectorAll("#display .cell").forEach(enquadrar));  // "Tela da TV" acompanha a janela
+
+async function voltar() {
+  if ($("#display").classList.contains("hidden")) return;
+  try { await salvar("settings"); } catch (e) { toast("Não salvou o estado: " + e.message, "err"); }
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  telaConfig();
+}
+$("#b-back").onclick = voltar;
+const telaCheia = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => toast("Tela cheia bloqueada pelo navegador", "err"));
+$("#b-fs").onclick = telaCheia;
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") { if ([...document.querySelectorAll(".modal")].some(m => !m.classList.contains("hidden"))) fecharModais(); else voltar(); }
+  if ((e.key === "f" || e.key === "F") && !$("#display").classList.contains("hidden")) telaCheia();
+});
+// barras e botoes so aparecem com o mouse em movimento (somem 2,5 s depois)
+let parado;
+const acordar = () => { $("#display").classList.add("ativo"); clearTimeout(parado); parado = setTimeout(() => $("#display").classList.remove("ativo"), 2500); };
+["mousemove", "touchstart", "wheel"].forEach(ev => document.addEventListener(ev, acordar, {passive: true}));
+$("#fab").addEventListener("mouseenter", () => clearTimeout(parado));
+// Clique com a camada vigia na frente (mouse parado ha mais de 2,5 s dentro de um painel): entra na area por baixo.
+// O foco vai para o iframe, a rotacao dela pausa e a camada sai da frente ate clicar fora: o proximo clique ja cai no login.
+$("#vigia").addEventListener("mousedown", e => {
+  const f = document.elementsFromPoint(e.clientX, e.clientY).find(el => el.tagName === "IFRAME");
+  if (!f) return;
+  e.preventDefault();  // sem isso o proprio clique tira o foco do iframe logo em seguida
+  f.focus(); $("#display").classList.add("usando");
+});
+
+/* ---------- idioma (pt/en) e tema (claro/escuro): preferencia de cada navegador ---------- */
+const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch {} };
+let idioma = pref("idioma") || (/^pt/i.test(navigator.language) ? "pt" : "en");
+// O codigo escreve sempre em portugues; um observador traduz tudo o que aparece na tela (inclusive o que e
+// desenhado depois) e guarda o original para voltar ao portugues sem recarregar.
+const ATRS = ["title", "placeholder", "aria-label"], origTxt = new WeakMap(), origAtr = new WeakMap();
+const em = s => idioma === "en" ? traduzir(s, EN) : s;
+function traduzAtr(el) {
+  for (const a of ATRS) {
+    if (!el.hasAttribute(a)) continue;
+    const m = origAtr.get(el) || {}, atual = el.getAttribute(a); origAtr.set(el, m);
+    if (!m[a] || atual !== m[a][1]) m[a] = [atual];  // valor novo vindo do codigo: vira o original
+    m[a][1] = em(m[a][0]); if (atual !== m[a][1]) el.setAttribute(a, m[a][1]);
+  }
+}
+function traduzArvore(raiz) {
+  const pula = n => n.nodeType === 1 && /^(SCRIPT|STYLE|TEXTAREA|IFRAME)$/.test(n.tagName);
+  if (pula(raiz)) return;
+  const w = document.createTreeWalker(raiz, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+    {acceptNode: n => pula(n) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT});
+  for (let n = raiz; n; n = w.nextNode()) {
+    if (n.nodeType === 1) { traduzAtr(n); continue; }
+    if (n.nodeType !== 3) continue;
+    if (!origTxt.has(n)) origTxt.set(n, n.data);
+    const v = em(origTxt.get(n)); if (n.data !== v) n.data = v;
+  }
+}
+new MutationObserver(ms => ms.forEach(m => m.type === "attributes" ? traduzAtr(m.target) : m.addedNodes.forEach(traduzArvore)))
+  .observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ATRS});
+function aplicarIdioma() {
+  document.documentElement.lang = idioma === "en" ? "en" : "pt-BR";
+  document.title = em("Painel Rotativo");
+  $("#b-idioma").textContent = idioma === "en" ? "PT" : "EN";
+  traduzArvore(document.body);
+}
+$("#b-idioma").onclick = () => { idioma = idioma === "en" ? "pt" : "en"; pref("idioma", idioma); aplicarIdioma(); };
+const SOL = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const LUA = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+function aplicarTema() {
+  const claro = document.documentElement.dataset.tema === "claro", b = $("#b-tema");
+  b.innerHTML = claro ? LUA : SOL;  // mostra o tema para onde vai
+  b.title = claro ? "Tema escuro" : "Tema claro"; b.setAttribute("aria-label", b.title);
+}
+$("#b-tema").onclick = () => {
+  const t = document.documentElement.dataset.tema === "claro" ? "escuro" : "claro";
+  document.documentElement.dataset.tema = t; pref("tema", t); aplicarTema();
+};
+aplicarTema(); aplicarIdioma();
+
+// "Me pague um cafe": o link de pagamento vem do servidor (CAFE_URL no .env); sem ele o botao nao aparece
+// Com chave Pix, o botao abre uma janela com as duas formas (link + Pix copia a chave); so com o link, vai direto.
+api("api/info", {cache: "no-store"}).then(i => {
+  if (!i.cafe && !i.pix) return;
+  const b = $("#b-cafe"); b.classList.remove("hidden");
+  if (i.cafe) { b.href = $("#cf-link").href = i.cafe; $("#cf-link").classList.remove("hidden"); }
+  if (!i.pix) return;
+  $("#cf-chave").textContent = i.pix; $("#cf-pix").classList.remove("hidden"); $("#cf-dica").classList.remove("hidden");
+  b.addEventListener("click", e => { e.preventDefault(); abrirModal("#cafe"); });
+  $("#cf-copiar").onclick = async () => { try { await navigator.clipboard.writeText(i.pix); toast("Chave Pix copiada"); } catch { getSelection().selectAllChildren($("#cf-chave")); toast("Selecionado: use Ctrl+C"); } };
+}).catch(() => {});
+$("#cf-x").onclick = fecharModais;
+
+/* ---------- sala de sincronizacao (opcional): sem sala, nada disto roda ----------
+   Fluxo:
+   1. Criar sala: novaSala() gera "<id>.<chave>" (aleatorios). Fica em localStorage "rotativo-sala".
+   2. Cada salvar() chama enviarSala(): cifra a config com a chave (AES-256-GCM) e faz PUT api/sala/<id>.
+      O servidor guarda so esse blob opaco (em memoria) e repassa a quem esta ouvindo.
+   3. ouvirSala() abre um EventSource (SSE) em api/sala/<id>: recebe o blob atual e cada alteracao,
+      decifra aqui, aplica e grava no localStorage SEM chamar salvar() (senao reenviaria em loop).
+   4. Entrar em outro navegador:
+      - link da TV /tv#<id>.<chave>: o # nunca vai ao servidor; a TV entra e ja abre a exibicao;
+      - PIN: chavesDoPin(PIN) -> {id, chave} de um convite que contem a sala, cifrado, guardado 5 min no servidor.
+   O "mode" (configurar/exibir) nao viaja: cada tela decide o seu. Conflito: vale o ultimo que salvou. */
+// A configuracao (menos o modo, que e de cada tela) vai cifrada com a chave da sala; o servidor nao tem a chave.
+const CHAVE_SALA = "rotativo-sala";
+let sala = pref(CHAVE_SALA), fonte = null, tvLink = false, pinTimer = 0;
+if (sala && !SALA.test(sala)) sala = null;
+const partesSala = () => sala.split(".");
+const semModo = c => ({layout: c.layout, tela: c.tela, quadrants: c.quadrants});
+async function enviarSala() {
+  if (!sala) return;
+  const [id, k] = partesSala();
+  try { await api(`api/sala/${id}`, {method: "PUT", body: await cifrar(k, semModo(cfg))}); }
+  catch (e) { toast("Não sincronizou: " + e.message, "err"); }
+}
+function ouvirSala() {
+  if (fonte) fonte.close();
+  fonte = null; mostrarSala();
+  if (!sala) return;
+  const [id, k] = partesSala();
+  fonte = new EventSource(`api/sala/${id}`);
+  fonte.onopen = fonte.onerror = mostrarSala;  // o EventSource reconecta sozinho se a rede ou o servidor cair
+  fonte.onmessage = async e => {
+    let novo;
+    try { novo = normalizar({...await decifrar(k, e.data), mode: tvLink ? "display" : cfg.mode}); }
+    catch { return toast("Chegou uma configuração que não abre com a chave desta sala", "err"); }
+    const veioDoLink = tvLink; tvLink = false;
+    if (JSON.stringify(novo) === JSON.stringify(cfg)) return;  // eco do proprio envio
+    cfg = novo;
+    try { localStorage.setItem(CHAVE, JSON.stringify(cfg)); } catch {}
+    if (cfg.mode === "display" && temLinks(cfg)) telaExibicao(); else telaConfig();
+    toast(veioDoLink ? "Entrou na sala" : "Configuração atualizada pela sala");
+  };
+}
+function entrarSala(s, enviar) {
+  sala = s; pref(CHAVE_SALA, s);
+  if (enviar) enviarSala();
+  ouvirSala();
+}
+function mostrarSala() {
+  const on = !!sala, b = $("#b-sync");
+  b.classList.toggle("on", on); $("#b-sync-t").textContent = on ? "Em sala" : "Sincronizar";
+  $("#sy-fora").classList.toggle("hidden", on); $("#sy-dentro").classList.toggle("hidden", !on);
+  if (!on) return;
+  $("#sy-link").value = new URL("tv#" + sala, location.href).href;
+  $("#sy-status").textContent = fonte && fonte.readyState === 1 ? "● Conectado à sala: alterações salvas aqui vão para as outras TVs." : "○ Reconectando à sala…";
+}
+$("#b-sync").onclick = () => { mostrarSala(); abrirModal("#sync"); };
+$("#sy-x").onclick = fecharModais;
+$("#sy-criar").onclick = () => { entrarSala(novaSala(), true); toast("Sala criada"); };
+$("#sy-entrar").onclick = async () => {
+  const pin = $("#sy-pin").value.replace(/\D/g, "");
+  if (pin.length !== 6) return toast("Digite os 6 dígitos do PIN", "err");
+  const b = $("#sy-entrar"); b.disabled = true;
+  try {
+    const p = await chavesDoPin(pin), {blob} = await api(`api/pin/${p.id}`, {cache: "no-store"});
+    const {sala: s} = await decifrar(p.chave, blob);
+    if (!SALA.test(s)) throw new Error("convite inválido");
+    $("#sy-pin").value = ""; entrarSala(s, false); toast("Entrou na sala");
+  } catch (e) { toast("Não entrou: " + (e.name === "OperationError" ? "PIN errado" : e.message), "err"); }
+  finally { b.disabled = false; }
+};
+$("#sy-pin").onkeydown = e => { if (e.key === "Enter") $("#sy-entrar").click(); };
+$("#sy-copiar").onclick = async () => { try { await navigator.clipboard.writeText($("#sy-link").value); toast("Link copiado"); } catch { $("#sy-link").select(); toast("Selecionado: use Ctrl+C"); } };
+$("#sy-gerar").onclick = async () => {
+  const b = $("#sy-gerar"), v = $("#sy-pinv"); b.disabled = true;
+  try {
+    const pin = novoPin(), p = await chavesDoPin(pin);
+    await api(`api/pin/${p.id}`, {method: "PUT", body: await cifrar(p.chave, {sala})});
+    v.textContent = pin; v.classList.remove("hidden");
+    clearTimeout(pinTimer); pinTimer = setTimeout(() => v.classList.add("hidden"), 5 * 60e3);
+  } catch (e) { toast("Não gerou o PIN: " + e.message, "err"); }
+  finally { b.disabled = false; }
+};
+$("#sy-sair").onclick = () => {
+  sala = null; try { localStorage.removeItem(CHAVE_SALA); } catch {}
+  $("#sy-pinv").classList.add("hidden"); ouvirSala(); toast("Saiu da sala: a configuração continua neste navegador");
+};
+// link da TV: /tv#<id>.<chave> (o # nunca vai para o servidor)
+if (/\/tv\/?$/.test(location.pathname) && SALA.test(location.hash.slice(1))) {
+  if (location.hash.slice(1) !== sala) tvLink = true;
+  sala = location.hash.slice(1); pref(CHAVE_SALA, sala);
+}
+
+/* ---------- retomada: abre no ultimo estado guardado neste navegador ---------- */
+(async () => {
+  try { const g = localStorage.getItem(CHAVE); if (g) cfg = normalizar(JSON.parse(g)); }
+  catch (e) { toast("Não leu a configuração guardada (" + e.message + "): usando uma vazia", "err"); }
+  try { await Promise.race([lerBiblioteca(), new Promise(ok => setTimeout(ok, 3000))]); } catch {}  // nunca deixa a tela em branco esperando  // sem IndexedDB (janela anonima de alguns navegadores): so os links funcionam
+  if (cfg.mode === "display" && temLinks(cfg)) telaExibicao(); else telaConfig();
+  ouvirSala();
+})();
+</script>
+</body>
+</html>
