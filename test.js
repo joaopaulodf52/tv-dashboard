@@ -51,7 +51,7 @@ const U = require("./public/util.js");
 
   for (const p of ["/../server.js", "/%2e%2e/server.js", "/..%2fserver.js"])  // nada fora de /public
     assert.notStrictEqual((await fetch(url(p))).status, 200, p);
-  assert.match(await (await fetch(url("/"))).text(), /Painel Rotativo/);
+  assert.match(await (await fetch(url("/"))).text(), /Painéis de Monitoramento/);
   assert.match(await (await fetch(url("/"))).text(), /<script src="util\.js\?v=\w+"><\/script>/);  // sem cache velho de CDN
 
   // YouTube: links comuns viram embed (o "watch" bloqueia iframe)
@@ -185,7 +185,7 @@ quadrants:
   assert.strictEqual((await fetch(url(`/api/pin/${p1.id}`), {method: "PUT", body: convite})).status, 200);
   assert.strictEqual((await U.decifrar(p1.chave, (await (await fetch(url(`/api/pin/${p1.id}`))).json()).blob)).sala, sala);
   assert.strictEqual((await fetch(url(`/api/pin/${(await U.chavesDoPin("000001")).id}`))).status, 404);
-  assert.match(await (await fetch(url("/tv"))).text(), /Painel Rotativo/);  // link da TV abre o painel
+  assert.match(await (await fetch(url("/tv"))).text(), /Painéis de Monitoramento/);  // link da TV abre o painel
 
   console.log("test ok");
   // ---------- salas em disco e versoes: sobrevivem ao reinicio ----------

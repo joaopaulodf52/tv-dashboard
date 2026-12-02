@@ -1,8 +1,8 @@
 // Ingles da tela. A chave e o texto exato em portugues; "{}" casa qualquer trecho (numero, nome, erro).
 // Texto novo na tela sem entrada aqui continua aparecendo em portugues.
 var EN = {
-  "Painel Rotativo": "Rotating Panel",
-  "Telas de NOC com links, imagens e vídeos que se revezam": "NOC screens with links, images and videos taking turns",
+  "Painéis de Monitoramento": "Monitoring Dashboards",
+  "Exibição contínua de painéis e indicadores operacionais": "Continuous display of operational dashboards and indicators",
   "Mídia": "Media", "Importar / Exportar": "Import / Export", "Salvar": "Save", "Iniciar exibição": "Start display",
   "Idioma: English": "Language: Português", "Tema claro": "Light theme", "Tema escuro": "Dark theme",
   "Layout da tela": "Screen layout", "Enquadramento": "Framing", "Conteúdo de cada área": "Content of each area",
