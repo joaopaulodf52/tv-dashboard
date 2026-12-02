@@ -233,6 +233,10 @@ quadrants:
   assert.strictEqual((await G("/api/admin/users")).status, 403);                 // admin
   assert.strictEqual((await G("/api/dashboards/db", {method: "POST", body: "{}"})).status, 403);   // escrita
   assert.strictEqual((await G("/api/serviceaccounts/search")).status, 403);
+  assert.strictEqual((await G("/public-dashboards/e2d941203f4b4afda3e13cca3f31e77a")).status, 200);          // dashboard publico
+  assert.strictEqual((await G("/api/public/dashboards/e2d941203f4b4afda3e13cca3f31e77a")).status, 200);
+  assert.strictEqual((await G("/api/public/dashboards/e2d941203f4b4afda3e13cca3f31e77a/panels/4/query", {method: "POST", body: "{}"})).status, 200);
+  assert.strictEqual((await G("/api/public/dashboards/e2d941203f4b4afda3e13cca3f31e77a", {method: "DELETE"})).status, 403);
   const kio = await G("/d/noc1/noc?orgId=1", {headers: {Accept: "text/html"}});  // TV: kiosk sozinho
   assert.strictEqual(kio.status, 302); assert.strictEqual(kio.headers.get("location"), "/d/noc1/noc?orgId=1&kiosk");
   const raiz = await G("/", {headers: {Accept: "text/html"}});                   // raiz: primeiro dashboard liberado
@@ -262,6 +266,9 @@ quadrants:
   assert.ok(!JSON.stringify(saude).includes("glsa_"));
   assert.strictEqual(U.viaProxy("http://127.0.0.1:" + GRAF + "/d/noc1", info.proxies, {protocol: "https:", hostname: "painel"}), "https://grafana-tv.teste/d/noc1");
   assert.strictEqual(U.viaProxy("https://grafana.exemplo.gov.br/d/noc1?kiosk", info.proxies, {protocol: "https:", hostname: "painel"}), "https://grafana-tv.teste/d/noc1?kiosk");  // endereco publico cadastrado
+  const ambos = [{destino: "http://10.10.0.25:3000", enderecos: ["https://grafana2.exemplo.gov.br"], host: "grafana-tv.exemplo.gov.br", porta: 3001}];
+  assert.strictEqual(U.viaProxy("https://grafana2.exemplo.gov.br/d/x", ambos, {protocol: "http:", hostname: "172.20.0.23"}), "http://172.20.0.23:3001/d/x");   // painel pelo IP: porta
+  assert.strictEqual(U.viaProxy("https://grafana2.exemplo.gov.br/d/x", ambos, {protocol: "https:", hostname: "painel.exemplo.gov.br"}), "https://grafana-tv.exemplo.gov.br/d/x");  // pelo nome: host
 
   // ---------- salas em disco e versoes: sobrevivem ao reinicio ----------
   const sala2 = U.novaSala(), [sid2, k2] = sala2.split(".");

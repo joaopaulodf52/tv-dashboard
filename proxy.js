@@ -124,9 +124,11 @@ const LEITURA = [
   /^\/api\/(health|login\/ping|annotations|frontend\/settings|user|user\/preferences|search)$/,
   /^\/api\/folders\/[\w-]+$/, /^\/api\/plugins\/[\w-]+\/settings$/, /^\/api\/prometheus\/grafana\/api\/v1\/rules$/,
   /^\/api\/datasources\/uid\/[\w-]+$/, /^\/api\/live\/ws$/,
+  // dashboard publico (Compartilhar -> externamente): publico por natureza, so leitura pelo token dele
+  /^\/public-dashboards\/[\w-]+$/, /^\/api\/public\/dashboards\/[\w-]+(\/annotations)?$/,
 ];
 // POST que so leem: consulta dos paineis, metricas do navegador e avaliacao de feature flags (Grafana 12, OpenFeature)
-const ESCRITA_OK = [/^\/api\/ds\/query$/, /^\/api\/frontend-metrics$/,
+const ESCRITA_OK = [/^\/api\/ds\/query$/, /^\/api\/frontend-metrics$/, /^\/api\/public\/dashboards\/[\w-]+\/panels\/[\w-]+\/query$/,
                     /^\/apis\/features\.grafana\.app\/[^/]+\/namespaces\/[^/]+\/ofrep\/v1\/evaluate\/flags(\/[\w.-]+)?$/];
 function liberadoGrafana(metodo, caminho, dashboards) {
   const lista = ["GET", "HEAD"].includes(metodo) ? LEITURA : metodo === "POST" ? ESCRITA_OK : [];
