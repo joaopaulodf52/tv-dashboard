@@ -198,6 +198,23 @@ PROXY_1_DASHBOARDS=monitor-b3,noc                   # só estes abrem (vazio = t
 
 O proxy alcança sistemas internos: só atende as redes de `PROXY_PERMITIR` (padrão: redes privadas). Atrás do proxy reverso vale o **IP real do cliente**: o `X-Forwarded-For` é lido da direita para a esquerda, pulando só os proxies de `PROXY_CONFIAR` (padrão: redes privadas); forjar um IP interno no início do cabeçalho não adianta. Para TVs fora da rede interna, use `PROXY_PERMITIR=0.0.0.0/0,::/0` **com** token Viewer e `PROXY_N_DASHBOARDS`: quem alcança o endereço vê só aqueles dashboards, em modo leitura.
 
+### Grafana só na rede interna (ex.: atrás de um NPM interno)
+
+O proxy tem de rodar **onde o Grafana é alcançável**. Se o Grafana só existe na rede das TVs, suba o GTI-UIT num servidor Docker **dessa rede**; um painel na internet nunca chega a um IP interno.
+
+```sh
+PROXY_1_DESTINO=http://10.10.0.25:3000              # container do Grafana (ou o endereço do NPM interno)
+PROXY_1_TIPO=grafana
+PROXY_1_ENDERECOS=https://grafana.interno.gov.br    # o que as pessoas usam (root_url do Grafana)
+PROXY_1_TOKEN_ARQUIVO=/run/segredos/grafana-tv.token
+PROXY_1_HOST=grafana-tv.interno.gov.br              # com https: host no NPM interno -> servidor:3100
+# ou, sem NPM e em http:  PROXY_1_PORTA=3001
+```
+
+- Redirecionamentos do Grafana para o `root_url` (endereço do NPM) voltam para o proxy.
+- Painel e proxy no **mesmo esquema**: painel em https exige o proxy em https (host no NPM interno com o mesmo tipo de certificado do Grafana); painel em http, proxy por porta em http.
+- Sem `PROXY_N_TOKEN_*` cada TV faz o login uma vez dentro da área (o cookie passa a ser do mesmo site e fica salvo); com token, nenhuma TV faz login.
+
 ### Outros sistemas e detalhes
 
 - `PROXY_N_TIPO=generico` (padrão para destinos sem "grafana" no nome): repassa tudo, retira `X-Frame-Options`/`frame-ancestors`, ajusta cookies (`Domain`, `Secure`, `SameSite`) e redirecionamentos, repassa WebSocket; sem guarda de leitura.

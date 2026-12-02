@@ -163,7 +163,10 @@ function cabecalhosVolta(headers, site, origemProxy, seguro) {
       if (sem) h[k] = sem;
       continue;
     }
-    if (k === "location") { h[k] = String(v).startsWith(site.destino) ? origemProxy + String(v).slice(site.destino.length) : v; continue; }
+    if (k === "location") {   // redirecionamento para o proprio sistema (destino ou endereco publico, ex. root_url do Grafana) volta ao proxy
+      const base = [site.destino, ...(site.enderecos || [])].find(e => String(v) === e || String(v).startsWith(e + "/"));
+      h[k] = base ? origemProxy + String(v).slice(base.length) : v; continue;
+    }
     if (k === "set-cookie") { h[k] = [].concat(v).map(c => cookie(c, seguro)); continue; }
     if (k === "strict-transport-security" && !seguro) continue;
     h[k] = v;

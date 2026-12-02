@@ -23,6 +23,7 @@ let estaticos = 0;
 const grafana = http.createServer((req, res) => {
   const u = new URL(req.url, "http://x"), auth = req.headers.authorization || null;
   if (u.pathname === "/api/health") { res.writeHead(200, {"Content-Type": "application/json"}); return res.end('{"database":"ok"}'); }
+  if (u.pathname === "/d/noc2/ir-root-url") { res.writeHead(302, {Location: "https://grafana.exemplo.gov.br/d/noc1?kiosk"}); return res.end(); }   // root_url do Grafana
   if (u.pathname.startsWith("/public/build/")) { estaticos++; res.writeHead(200, {"Content-Type": "text/javascript", "Cache-Control": "public, max-age=31536000"}); return res.end("/*js*/"); }
   res.writeHead(200, {"Content-Type": "application/json", "X-Frame-Options": "deny"});
   res.end(JSON.stringify({caminho: u.pathname, busca: u.search, auth}));
@@ -246,6 +247,8 @@ quadrants:
   assert.strictEqual((await G("/d/noc1", {headers: {"X-Forwarded-For": "127.0.0.5, 200.1.2.3"}})).status, 403);   // forjar no inicio nao adianta
   assert.strictEqual((await G("/d/noc1", {headers: {"X-Forwarded-For": "127.0.0.9"}})).status, 200);
   assert.strictEqual((await pedir("desconhecido.teste", "/x")).status, 421);
+  const rr = await G("/d/noc2/ir-root-url");   // Grafana com root_url publico redireciona para ele: volta para o proxy
+  assert.strictEqual(rr.headers.get("location"), "http://grafana-tv.teste/d/noc1?kiosk");
   // Grafana fora do ar: TV recebe pagina que tenta de novo sozinha; API recebe JSON
   const off = await pedir("grafana-off.teste", "/d/noc1?kiosk", {headers: {Accept: "text/html"}});
   assert.strictEqual(off.status, 503); assert.strictEqual(off.headers.get("retry-after"), "30"); assert.match(await off.text(), /http-equiv="refresh" content="30"/);
