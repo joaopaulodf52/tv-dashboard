@@ -116,7 +116,26 @@ quadrants:
 
   // /api/info: proxies configurados (sem o token) e se as salas vao para o disco
   const info = await (await fetch(url("/api/info"))).json();
-  assert.deepStrictEqual(info, {proxies: [{destino: `http://127.0.0.1:${ALVO}`, porta: PPORTA, publico: null, login: "token"}], salasEmDisco: true});
+  assert.match(info.versao, /^[0-9a-f]{12}$/);   // hash do conteudo: as TVs se recarregam quando muda
+  assert.deepStrictEqual({...info, versao: undefined}, {versao: undefined, proxies: [{destino: `http://127.0.0.1:${ALVO}`, porta: PPORTA, publico: null, login: "token"}], salasEmDisco: true});
+  assert.strictEqual((await (await fetch(url("/health"))).json()).versao, info.versao);
+
+  // ---------- arquivos estaticos: gzip, ETag/304, cache longo so para o .js da versao atual, cabecalhos de seguranca ----------
+  const pg = await fetch(url("/"), {headers: {"Accept-Encoding": "gzip"}});
+  assert.strictEqual(pg.headers.get("content-encoding"), "gzip");       // fetch descompacta sozinho
+  assert.match(await pg.text(), new RegExp(`src="util\\.js\\?v=${info.versao}"`));
+  assert.strictEqual(pg.headers.get("cache-control"), "no-cache");
+  assert.match(pg.headers.get("content-security-policy"), /frame-ancestors 'self'/);
+  assert.strictEqual(pg.headers.get("x-content-type-options"), "nosniff");
+  assert.strictEqual((await fetch(url("/"), {headers: {"If-None-Match": pg.headers.get("etag")}})).status, 304);
+  const js = await fetch(url(`/util.js?v=${info.versao}`));
+  assert.match(js.headers.get("cache-control"), /immutable/);
+  assert.strictEqual((await fetch(url("/util.js?v=velha"))).headers.get("cache-control"), "no-cache");  // versao velha: nao fixa
+  assert.strictEqual((await fetch(url("/midia/codevasf-logo.svg"))).headers.get("content-type"), "image/svg+xml");
+  const sw = await fetch(url("/sw.js"));   // service worker: sempre revalidado (no-cache), tipo JS
+  assert.strictEqual(sw.status, 200); assert.match(sw.headers.get("content-type"), /javascript/); assert.strictEqual(sw.headers.get("cache-control"), "no-cache");
+  assert.strictEqual((await fetch(url("/../server.js"))).status === 200, false);
+  assert.notStrictEqual((await fetch(url("/%2e%2e/server.js"))).status, 200);
   assert.ok(!JSON.stringify(info).includes("segredo"));   // token nunca vai ao navegador
 
   // ---------- proxy de dashboards ----------
@@ -193,5 +212,9 @@ quadrants:
   assert.deepStrictEqual(versoes.map(v => v.blob), [v3, v2, v1]); assert.strictEqual(versoes[0].atual, true);
   assert.deepStrictEqual(await U.decifrar(k2, versoes[2].blob), {layout: 1});      // o navegador restaura a mais antiga
   assert.strictEqual((await fetch(url(`/api/pin/${sid2}/versoes`))).status, 404);
+  // PIN: no maximo 30 tentativas por IP em 5 min (6 digitos dariam para varrer no prazo do convite)
+  const pinAleatorio = () => fetch(url(`/api/pin/${U.novaSala().split(".")[0]}`)).then(r => r.status);
+  const status = []; for (let k = 0; k < 32; k++) status.push(await pinAleatorio());
+  assert.ok(status.slice(0, 25).every(x => x === 404) && status.at(-1) === 429, status.join(","));
   console.log("ok: todos os testes passaram");
 })().catch(e => { console.error(e); process.exitCode = 1; }).finally(() => { srv.kill(); alvo.close(); fs.rmSync(DADOS, {recursive: true, force: true}); });

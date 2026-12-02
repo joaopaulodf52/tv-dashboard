@@ -296,7 +296,7 @@ const ICO = {
 let cfg = padrao();
 // proxies de dashboards configurados no servidor (PROXY_N_* no .env): links desses sistemas abrem pela porta do proxy
 let PROXIES = [], SALAS_EM_DISCO = false;
-const infoServidor = api("api/info", {cache: "no-store"}).then(i => { PROXIES = i.proxies || []; SALAS_EM_DISCO = !!i.salasEmDisco; }).catch(() => {});
+const infoServidor = api("api/info", {cache: "no-store"}).then(i => { PROXIES = i.proxies || []; SALAS_EM_DISCO = !!i.salasEmDisco; versaoAtual = i.versao || null; }).catch(() => {});
 const final = u => paraEmbed(viaProxy(u, PROXIES, location));
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const temLinks = c => c.quadrants.slice(0, c.layout).some(q => q.links.some(l => urlOk(l.url)));
@@ -455,7 +455,7 @@ $("#m-copy").onclick = async () => { try { await navigator.clipboard.writeText($
 $("#m-down").onclick = () => {
   const ext = formato === "yaml" ? "yml" : "json", a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([$("#m-txt").value], {type: formato === "yaml" ? "text/yaml" : "application/json"}));
-  a.download = `painel-rotativo-${new Date().toISOString().slice(0, 10)}.${ext}`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  a.download = `gti-uit-${new Date().toISOString().slice(0, 10)}.${ext}`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 $("#m-open").onclick = () => $("#m-file").click();
 $("#m-file").onchange = async e => {
@@ -552,7 +552,36 @@ drop.addEventListener("drop", e => enviarVarios([...e.dataTransfer.files]));
 
 /* ---------- exibicao ---------- */
 let areas = [];  // um controlador por area (rotacao, pausa)
-function pararExibicao() { areas.forEach(a => a.parar()); areas = []; $("#display").innerHTML = ""; }
+function pararExibicao() { areas.forEach(a => a.parar()); areas = []; $("#display").innerHTML = ""; soltarTela(); }
+
+/* ---------- confiabilidade da exibicao (TV ligada por dias) ---------- */
+// tela sempre acesa enquanto exibe (PC/notebook como TV); o navegador solta a trava ao esconder a aba: pega de novo
+let trava = null;
+async function prenderTela() {
+  if (!("wakeLock" in navigator) || $("#display").classList.contains("hidden") || document.visibilityState !== "visible") return;
+  try { trava = await navigator.wakeLock.request("screen"); } catch { trava = null; }
+}
+function soltarTela() { if (trava) { trava.release().catch(() => {}); trava = null; } }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") prenderTela(); });
+// rede voltou: paginas que carregaram durante a queda ficaram na tela de erro do navegador; recarrega todas
+addEventListener("online", () => { areas.forEach(a => a.recarregar()); toast("Rede de volta: áreas recarregadas"); });
+// area com um item so nunca troca de pagina: recarrega a cada 6 h (memoria do dashboard e sessao presa)
+setInterval(() => areas.forEach(a => a.unico && a.recarregar()), 6 * 3600e3);
+// nova versao no servidor (deploy): exibindo, recarrega sozinha e volta a exibir; configurando, so avisa
+let versaoAtual = null;
+async function conferirVersao() {
+  try {
+    const {versao} = await api("api/info", {cache: "no-store"});
+    if (!versao) return;
+    if (!versaoAtual) { versaoAtual = versao; return; }
+    if (versao === versaoAtual) return;
+    if (!$("#display").classList.contains("hidden")) location.reload();
+    else toast("Nova versão do painel disponível: salve e recarregue a página (F5) para usar.");
+  } catch {}   // servidor fora: tenta de novo no proximo ciclo; a exibicao continua
+}
+setInterval(conferirVersao, 5 * 60e3);
+// guarda o painel para abrir mesmo sem servidor (TV que liga antes da rede); so em https ou localhost
+if ("serviceWorker" in navigator && isSecureContext) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 
 // tamanho da "tela virtual" de cada area: a propria TV (auto) ou a resolucao escolhida.
 // O zoom do item divide a tela virtual: 125% = pagina desenhada em uma tela 1,25x menor, logo tudo maior.
@@ -658,6 +687,9 @@ function criarArea(cell, links) {
       agendar(links[i]);  // o item atual ganha o tempo inteiro de novo
     },
     parar() { limpar(); clearTimeout(limite); },
+    // recria o item na tela (pagina com erro depois de queda de rede, memoria acumulada); a contagem segue
+    recarregar() { if (i >= 0 && !pausado) { esvaziar(atual); preencher(atual, links[i]); } },
+    unico: !rodar,
   };
   passo();
   return area;
@@ -677,6 +709,7 @@ function telaExibicao() {
   if (cfg.layout > 1) d.insertAdjacentHTML("beforeend", `<div class="divi v" data-k="divX" title="Arraste para mudar o tamanho"></div>`
     + (cfg.layout > 2 ? `<div class="divi h" data-k="divY" title="Arraste para mudar o tamanho"></div>` : ""));
   aplicarDivisao();
+  prenderTela();
 }
 
 // tamanho das areas: fracao da largura (divX) e da altura (divY) do #display; padrao do layout quando nao arrastou

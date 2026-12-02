@@ -1,6 +1,6 @@
-# Painel Rotativo
+# GTI-UIT · Painéis de monitoramento
 
-Tela de NOC para TVs e monitores. A tela é dividida em até 4 áreas, e cada área reveza sozinha entre links cadastrados (Zabbix, Grafana, GLPI...). Cada link tem o seu próprio tempo de exibição.
+Tela de NOC para TVs e monitores da Codevasf. A tela é dividida em até 4 áreas, e cada área reveza sozinha entre links cadastrados (Zabbix, Grafana, GLPI...). Cada link tem o seu próprio tempo de exibição.
 
 - **Sem dependências:** o servidor usa só o módulo `http` do Node, e o front-end é um único `public/index.html`.
 - **Privado por navegador:** links, configuração (`localStorage`) e imagens/vídeos (IndexedDB) ficam só no navegador de quem cadastrou. O servidor só entrega a página e não guarda nada: outra pessoa, ou outro navegador, abre o painel vazio. Uma instância pública pode ser usada por várias pessoas sem que uma veja os dados da outra.
@@ -8,6 +8,9 @@ Tela de NOC para TVs e monitores. A tela é dividida em até 4 áreas, e cada á
 - **Proxy de dashboards (opcional):** sistemas que não abrem dentro do painel (Grafana, Zabbix...) ou que perdem o login no iframe passam por uma porta do próprio painel, que libera o iframe e pode até dispensar o login da TV. Veja [Proxy de dashboards](#proxy-de-dashboards).
 - **Levar para a TV:** use **Importar / Exportar** (arquivo YAML ou JSON). Imagens e vídeos não vão no arquivo: envie de novo no navegador da TV.
 - **Retomada automática:** se a última tela foi a de exibição, ao reabrir naquele navegador os links já estão rodando.
+- **Feito para ficar ligado:** veja [Confiabilidade na TV](#confiabilidade-na-tv) (atualização sozinha a cada deploy, tela sempre acesa, recuperação de queda de rede, abre mesmo com o servidor fora).
+- **Mídia fixa:** o logo da Codevasf já vem na biblioteca de mídia, em todo navegador, e não pode ser apagado.
+- **Stack completa (`deploy/`):** painel + Grafana com o dashboard "Monitor B3" (ações e FIIs) + coletor de cotações. Veja [`deploy/README.md`](deploy/README.md).
 - **Limpar os dados do navegador** (ou janela anônima) apaga a configuração: guarde um backup pelo **Importar / Exportar**.
 
 ## Subir em outro local
@@ -34,8 +37,8 @@ Se o `pull` pedir login (`unauthorized`), o pacote ainda está privado. Para tor
 **Sem docker compose:**
 
 ```sh
-docker build -t painel-rotativo .
-docker run -d --name painel-rotativo --restart unless-stopped -p 8080:3000 painel-rotativo
+docker build -t gti-uit .
+docker run -d --name gti-uit --restart unless-stopped -p 8080:3000 gti-uit
 ```
 
 ## Operação
@@ -105,7 +108,7 @@ Clique em **Mídia** no topo, ou no botão ao lado do link de um item, e arraste
 ## Importar e exportar (YAML ou JSON)
 
 Em **Importar / Exportar**, escolha **YAML** ou **JSON**:
-- **Baixar arquivo** gera um backup `painel-rotativo-AAAA-MM-DD.yml`.
+- **Baixar arquivo** gera um backup `gti-uit-AAAA-MM-DD.yml`.
 - **Abrir arquivo…** carrega um `.yml` ou `.json`.
 - **Aplicar e salvar** grava a configuração.
 
@@ -187,8 +190,8 @@ Porta própria em vez de subcaminho (`/grafana/`) porque Grafana, Zabbix e outro
 
 | Rota | O que faz |
 |---|---|
-| `GET /api/info` | `{"proxies": [{"destino", "porta", "publico", "login"}], "salasEmDisco": true}`: proxies configurados (sem token) |
-| `GET /health` | `{"ok": true}` |
+| `GET /api/info` | `{"versao": "<hash>", "proxies": [{"destino", "porta", "publico", "login"}], "salasEmDisco": true}`: versão do código e proxies configurados (sem token) |
+| `GET /health` | `{"ok": true, "versao": "<hash>"}` |
 | `GET /tv` | a mesma página; o link da TV é `/tv#<sala>` |
 | `GET /api/sala/<id>` | SSE: entrega o blob cifrado atual da sala e cada alteração |
 | `PUT /api/sala/<id>` | grava o blob cifrado (até 1 MB) e repassa para quem está ouvindo |
@@ -247,9 +250,22 @@ Sites que mandam `X-Frame-Options` ou a CSP `frame-ancestors` não abrem dentro 
 
 Para conferir um site: `curl -sI http://site | grep -i -E "x-frame|frame-ancestors"`.
 
+## Confiabilidade na TV
+
+| Situação | O que o painel faz |
+|---|---|
+| Deploy de versão nova | a cada 5 min a TV compara `versao` (hash do código) em `/api/info`; exibindo, recarrega sozinha e volta a exibir; na configuração, só avisa (não perde edição) |
+| PC ou notebook como TV | pede ao navegador para manter a tela acesa durante a exibição (Screen Wake Lock), e pede de novo quando a aba volta |
+| Queda de rede | quando o navegador volta a ficar online, as áreas recarregam (a página que deu erro na queda não fica presa) |
+| Área com um item só | recarrega a cada 6 h (memória acumulada do dashboard, sessão presa) |
+| Servidor do painel fora do ar | service worker (`sw.js`, só em https) guarda a página: a TV abre e exibe mesmo assim; rede primeiro, cópia só se a rede falhar ou demorar 4 s |
+| `docker stop` / atualização | o servidor fecha as conexões e sai na hora; as TVs reconectam sozinhas à sala |
+
+O servidor carrega os arquivos da página na memória já comprimidos (gzip) e responde `304` quando nada mudou (`ETag`); os scripts com `?v=<versão>` ficam no cache do navegador para sempre e mudam de endereço a cada versão.
+
 ## Segurança
 
-O servidor não guarda nada legível de quem usa: cada navegador tem os seus próprios links, imagens e vídeos, e ninguém vê os dados de outra pessoa; as salas ficam em disco só cifradas. Sem proxies configurados, o painel pode ficar aberto na internet sem login. **Com proxies, não exponha as portas deles na internet**: elas dão acesso aos sistemas internos (veja `PROXY_PERMITIR`). Quem tem acesso ao computador/TV vê o que está cadastrado nele. Numa sala de sincronização, o link da TV e o PIN dão acesso à configuração da sala: trate-os como senha.
+O servidor não guarda nada legível de quem usa: cada navegador tem os seus próprios links, imagens e vídeos, e ninguém vê os dados de outra pessoa; as salas ficam em disco só cifradas. Sem proxies configurados, o painel pode ficar aberto na internet sem login. **Com proxies, não exponha as portas deles na internet**: elas dão acesso aos sistemas internos (veja `PROXY_PERMITIR`). Quem tem acesso ao computador/TV vê o que está cadastrado nele. Numa sala de sincronização, o link da TV e o PIN dão acesso à configuração da sala: trate-os como senha. O PIN aceita no máximo 30 tentativas por IP a cada 5 minutos (atrás de proxy reverso, vale o IP informado em `X-Forwarded-For`). As páginas saem com `X-Content-Type-Options`, `Referrer-Policy` e CSP `frame-ancestors 'self'` (o painel não pode ser embutido por outro site).
 
 ## Exibição: tamanho das áreas, login e atualizar
 

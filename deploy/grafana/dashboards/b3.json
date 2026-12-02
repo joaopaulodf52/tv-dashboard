@@ -1,0 +1,644 @@
+{
+ "uid": "monitor-b3",
+ "title": "Monitor B3 · Ações e FIIs",
+ "tags": [
+  "b3",
+  "mercado"
+ ],
+ "timezone": "browser",
+ "editable": false,
+ "graphTooltip": 1,
+ "refresh": "1m",
+ "schemaVersion": 39,
+ "version": 1,
+ "time": {
+  "from": "now-1y",
+  "to": "now"
+ },
+ "timepicker": {
+  "hidden": true
+ },
+ "fiscalYearStartMonth": 0,
+ "liveNow": false,
+ "links": [],
+ "templating": {
+  "list": [
+   {
+    "name": "ativo",
+    "label": "Ativo (candles)",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "mercado"
+    },
+    "query": "SELECT ticker FROM universo WHERE grupo IN ('acao','fii') ORDER BY grupo, posicao",
+    "definition": "SELECT ticker FROM universo WHERE grupo IN ('acao','fii') ORDER BY grupo, posicao",
+    "refresh": 1,
+    "current": {
+     "text": "PETR4",
+     "value": "PETR4"
+    },
+    "includeAll": false,
+    "multi": false,
+    "sort": 0
+   }
+  ]
+ },
+ "panels": [
+  {
+   "id": 1,
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "",
+   "gridPos": {
+    "h": 4,
+    "w": 24,
+    "x": 0,
+    "y": 0
+   },
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "mercado"
+   },
+   "transparent": true,
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "mercado"
+     },
+     "editorMode": "code",
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT a.ticker, a.nome, a.preco, a.var_dia, (SELECT max(ultima) FROM coleta WHERE fonte='brapi') AS atualizado,\n       (SELECT max(data)::text FROM diario) AS ult_hist\nFROM v_ativo a WHERE a.grupo = 'indice' ORDER BY a.posicao"
+    }
+   ],
+   "options": {
+    "renderMode": "allRows",
+    "content": "\n<div class=\"b3 topo\">\n  <div class=\"marca\"><div class=\"logo-b3\">B3</div><div><h1>Monitor de Mercado</h1><small>Maiores empresas e maiores FIIs listados na B3</small></div></div>\n  {{#each data}}\n  <div class=\"idx\"><span>{{nome}}</span><b class=\"num\">{{brl preco}}</b><span class=\"pill {{cls var_dia}}\">{{seta var_dia}} {{pct var_dia}}</span></div>\n  {{/each}}\n  <div class=\"status {{#if (pregao)}}aberto{{else}}fechado{{/if}}\">\n    <span class=\"pill flat\"><i class=\"dot\"></i>{{#if (pregao)}}Pregão aberto{{else}}Pregão fechado{{/if}}</span>\n    <small class=\"mut\">Cotações de {{hora data.0.atualizado}} · histórico B3 até {{data data.0.ult_hist}}</small>\n  </div>\n</div>",
+    "defaultContent": "<div class='b3 mut'>Sem dados ainda: o coletor está carregando.</div>",
+    "helpers": "\nconst H = context.handlebars;\nconst n = v => (v === null || v === undefined || v === '' || isNaN(+v)) ? null : +v;\nH.registerHelper('brl', v => n(v) === null ? '—' : (+v).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'}));\nH.registerHelper('pct', v => n(v) === null ? '—' : ((+v > 0 ? '+' : '') + (+v).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + '%'));\nH.registerHelper('cls', v => n(v) === null || +v === 0 ? 'flat' : (+v > 0 ? 'up' : 'down'));\nH.registerHelper('seta', v => n(v) === null || +v === 0 ? '•' : (+v > 0 ? '▲' : '▼'));\nH.registerHelper('bi', v => n(v) === null ? '—' : 'R$ ' + (v / 1e9).toLocaleString('pt-BR', {maximumFractionDigits: v >= 1e11 ? 0 : 1}) + ' bi');\nH.registerHelper('mi', v => n(v) === null ? '—' : (v >= 1e9 ? 'R$ ' + (v / 1e9).toLocaleString('pt-BR', {maximumFractionDigits: 2}) + ' bi'\n                                                       : 'R$ ' + (v / 1e6).toLocaleString('pt-BR', {maximumFractionDigits: 1}) + ' mi'));\nH.registerHelper('pos52', (p, mn, mx) => (n(p) === null || n(mn) === null || n(mx) === null || +mx <= +mn) ? 10\n                          : Math.max(0, Math.min(20, Math.round(20 * (p - mn) / (mx - mn)))));\nH.registerHelper('ini', t => String(t || '').slice(0, 4));\nH.registerHelper('hora', t => t ? new Date(t).toLocaleString('pt-BR', {timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) : '—');\nH.registerHelper('data', t => t ? new Date(t + 'T12:00:00').toLocaleDateString('pt-BR') : '—');\nH.registerHelper('pregao', () => {\n  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', {timeZone: 'America/Sao_Paulo', weekday: 'short', hour: 'numeric', minute: 'numeric', hour12: false})\n    .formatToParts(new Date()).map(x => [x.type, x.value]));\n  const m = (+p.hour % 24) * 60 + +p.minute;\n  return !['Sat', 'Sun'].includes(p.weekday) && m >= 600 && m < 1075;\n});\nH.registerHelper('pct_de', (a, b) => (b ? (100 * a / b).toFixed(1) : 0));\n",
+    "styles": "\n:root{}\n.b3{font-family:Inter,\"Segoe UI\",Roboto,system-ui,sans-serif;color:#e6edf3;height:100%}\n.up{color:#22c55e}.down{color:#f43f5e}.flat{color:#94a3b8}\n.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font-weight:700;font-size:12px;font-variant-numeric:tabular-nums}\n.pill.up{background:rgba(34,197,94,.14)}.pill.down{background:rgba(244,63,94,.14)}.pill.flat{background:rgba(148,163,184,.14)}\n.mut{color:#8b98a9}\n.num{font-variant-numeric:tabular-nums}\n/* cabecalho */\n.topo{display:flex;align-items:center;gap:22px;height:100%;padding:4px 10px}\n.marca{display:flex;align-items:center;gap:12px;margin-right:auto}\n.logo-b3{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font-weight:900;font-size:17px;\n  background:linear-gradient(135deg,#0ea5e9,#22c55e);color:#04121f;box-shadow:0 6px 20px rgba(14,165,233,.35)}\n.marca h1{margin:0;font-size:21px;font-weight:800;letter-spacing:-.02em}\n.marca small{display:block;color:#8b98a9;font-size:12px;margin-top:2px}\n.idx{display:flex;flex-direction:column;padding:8px 16px;border-radius:14px;background:rgba(148,163,184,.07);border:1px solid rgba(148,163,184,.14);min-width:170px}\n.idx span{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#8b98a9}\n.idx b{font-size:20px;font-weight:800}\n.status{display:flex;flex-direction:column;align-items:flex-end;gap:4px}\n.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle}\n.aberto .dot{background:#22c55e;box-shadow:0 0 0 4px rgba(34,197,94,.18);animation:pulso 2s infinite}\n.fechado .dot{background:#f59e0b}\n@keyframes pulso{50%{box-shadow:0 0 0 7px rgba(34,197,94,0)}}\n/* resumo */\n.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;height:100%;padding:2px}\n.kpi{border-radius:14px;padding:12px 16px;background:rgba(148,163,184,.06);border:1px solid rgba(148,163,184,.12);display:flex;flex-direction:column;justify-content:center}\n.kpi span{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#8b98a9}\n.kpi b{font-size:24px;font-weight:800;margin-top:4px}\n.kpi small{color:#8b98a9;margin-top:2px}\n.barra-amplitude{display:flex;height:8px;border-radius:99px;overflow:hidden;margin-top:8px;background:#334155}\n.barra-amplitude i{display:block;height:100%}\n/* cartoes */\n.grade{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;padding:2px}\n.card{position:relative;border-radius:14px;padding:12px 14px;background:linear-gradient(180deg,rgba(148,163,184,.08),rgba(148,163,184,.03));\n  border:1px solid rgba(148,163,184,.13);overflow:hidden}\n.card:before{content:\"\";position:absolute;inset:0 auto 0 0;width:3px}\n.card.up:before{background:#22c55e}.card.down:before{background:#f43f5e}.card.flat:before{background:#64748b}\n.card .l1{display:flex;align-items:center;gap:10px}\n.card img,.mono{width:30px;height:30px;border-radius:9px;background:#fff;object-fit:contain;padding:3px;flex:none}\n.mono{display:grid;place-items:center;font-weight:800;font-size:11px;color:#04121f;background:linear-gradient(135deg,#38bdf8,#a78bfa);padding:0}\n.card .tk{font-weight:800;font-size:15px;color:#e6edf3}\n.card .nm{font-size:11px;color:#8b98a9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}\n.card .id{min-width:0;flex:1}\n.card .l2{display:flex;align-items:baseline;justify-content:space-between;margin-top:10px}\n.card .px{font-size:19px;font-weight:800;color:#e6edf3}\n.card .l3{display:flex;justify-content:space-between;font-size:11px;color:#8b98a9;margin-top:6px}\n.faixa{position:relative;height:5px;border-radius:99px;margin-top:9px;background:linear-gradient(90deg,#f43f5e,#f59e0b,#22c55e);opacity:.85}\n.faixa i{position:absolute;top:-3px;width:3px;height:11px;border-radius:2px;background:#fff;box-shadow:0 0 0 2px rgba(0,0,0,.35)}\n.faixa i.p0{left:calc(0% - 1px)}.faixa i.p1{left:calc(5% - 1px)}.faixa i.p2{left:calc(10% - 1px)}.faixa i.p3{left:calc(15% - 1px)}.faixa i.p4{left:calc(20% - 1px)}.faixa i.p5{left:calc(25% - 1px)}.faixa i.p6{left:calc(30% - 1px)}.faixa i.p7{left:calc(35% - 1px)}.faixa i.p8{left:calc(40% - 1px)}.faixa i.p9{left:calc(45% - 1px)}.faixa i.p10{left:calc(50% - 1px)}.faixa i.p11{left:calc(55% - 1px)}.faixa i.p12{left:calc(60% - 1px)}.faixa i.p13{left:calc(65% - 1px)}.faixa i.p14{left:calc(70% - 1px)}.faixa i.p15{left:calc(75% - 1px)}.faixa i.p16{left:calc(80% - 1px)}.faixa i.p17{left:calc(85% - 1px)}.faixa i.p18{left:calc(90% - 1px)}.faixa i.p19{left:calc(95% - 1px)}.faixa i.p20{left:calc(100% - 1px)}\n.rodape{display:flex;gap:18px;flex-wrap:wrap;align-items:center;font-size:12px;color:#8b98a9;padding:6px 10px}\n.rodape b{color:#c9d1d9}\n",
+    "afterRender": "",
+    "editors": [
+     "helpers",
+     "styles"
+    ],
+    "editor": {
+     "format": "auto",
+     "language": "html"
+    },
+    "externalStyles": [],
+    "contentPartials": [],
+    "wrap": false,
+    "status": ""
+   }
+  },
+  {
+   "id": 2,
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "",
+   "gridPos": {
+    "h": 4,
+    "w": 24,
+    "x": 0,
+    "y": 4
+   },
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "mercado"
+   },
+   "transparent": true,
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "mercado"
+     },
+     "editorMode": "code",
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT count(*) FILTER (WHERE var_dia > 0) AS altas, count(*) FILTER (WHERE var_dia < 0) AS baixas,\n       count(*) FILTER (WHERE var_dia = 0 OR var_dia IS NULL) AS estaveis, count(*) AS total,\n       (array_agg(ticker ORDER BY var_dia DESC NULLS LAST))[1] AS maior_alta_tk, max(var_dia) AS maior_alta,\n       (array_agg(ticker ORDER BY var_dia ASC NULLS LAST))[1] AS maior_baixa_tk, min(var_dia) AS maior_baixa,\n       sum(market_cap) FILTER (WHERE grupo = 'acao') AS cap_total,\n       sum(liq30) AS liq_total\nFROM v_ativo WHERE grupo IN ('acao', 'fii')"
+    }
+   ],
+   "options": {
+    "renderMode": "allRows",
+    "content": "\n{{#each data}}\n<div class=\"b3 kpis\">\n  <div class=\"kpi\"><span>Amplitude do dia</span><b class=\"num\"><span class=\"up\">{{altas}}</span> <span class=\"mut\">/</span> <span class=\"down\">{{baixas}}</span></b>\n    <div class=\"barra-amplitude\"><i style=\"width:{{pct_de altas total}}%;background:#22c55e\"></i><i style=\"width:{{pct_de estaveis total}}%;background:#64748b\"></i><i style=\"width:{{pct_de baixas total}}%;background:#f43f5e\"></i></div>\n    <small>altas / baixas entre {{total}} ativos acompanhados</small></div>\n  <div class=\"kpi\"><span>Maior alta</span><b class=\"up num\">{{pct maior_alta}}</b><small>{{maior_alta_tk}}</small></div>\n  <div class=\"kpi\"><span>Maior baixa</span><b class=\"down num\">{{pct maior_baixa}}</b><small>{{maior_baixa_tk}}</small></div>\n  <div class=\"kpi\"><span>Valor de mercado · top 20</span><b class=\"num\">{{bi cap_total}}</b><small>soma das 20 maiores empresas</small></div>\n  <div class=\"kpi\"><span>Liquidez média diária</span><b class=\"num\">{{mi liq_total}}</b><small>soma dos 40 ativos, últimos 30 dias</small></div>\n</div>\n{{/each}}",
+    "defaultContent": "<div class='b3 mut'>Sem dados ainda: o coletor está carregando.</div>",
+    "helpers": "\nconst H = context.handlebars;\nconst n = v => (v === null || v === undefined || v === '' || isNaN(+v)) ? null : +v;\nH.registerHelper('brl', v => n(v) === null ? '—' : (+v).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'}));\nH.registerHelper('pct', v => n(v) === null ? '—' : ((+v > 0 ? '+' : '') + (+v).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + '%'));\nH.registerHelper('cls', v => n(v) === null || +v === 0 ? 'flat' : (+v > 0 ? 'up' : 'down'));\nH.registerHelper('seta', v => n(v) === null || +v === 0 ? '•' : (+v > 0 ? '▲' : '▼'));\nH.registerHelper('bi', v => n(v) === null ? '—' : 'R$ ' + (v / 1e9).toLocaleString('pt-BR', {maximumFractionDigits: v >= 1e11 ? 0 : 1}) + ' bi');\nH.registerHelper('mi', v => n(v) === null ? '—' : (v >= 1e9 ? 'R$ ' + (v / 1e9).toLocaleString('pt-BR', {maximumFractionDigits: 2}) + ' bi'\n                                                       : 'R$ ' + (v / 1e6).toLocaleString('pt-BR', {maximumFractionDigits: 1}) + ' mi'));\nH.registerHelper('pos52', (p, mn, mx) => (n(p) === null || n(mn) === null || n(mx) === null || +mx <= +mn) ? 10\n                          : Math.max(0, Math.min(20, Math.round(20 * (p - mn) / (mx - mn)))));\nH.registerHelper('ini', t => String(t || '').slice(0, 4));\nH.registerHelper('hora', t => t ? new Date(t).toLocaleString('pt-BR', {timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) : '—');\nH.registerHelper('data', t => t ? new Date(t + 'T12:00:00').toLocaleDateString('pt-BR') : '—');\nH.registerHelper('pregao', () => {\n  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', {timeZone: 'America/Sao_Paulo', weekday: 'short', hour: 'numeric', minute: 'numeric', hour12: false})\n    .formatToParts(new Date()).map(x => [x.type, x.value]));\n  const m = (+p.hour % 24) * 60 + +p.minute;\n  return !['Sat', 'Sun'].includes(p.weekday) && m >= 600 && m < 1075;\n});\nH.registerHelper('pct_de', (a, b) => (b ? (100 * a / b).toFixed(1) : 0));\n",
+    "styles": "\n:root{}\n.b3{font-family:Inter,\"Segoe UI\",Roboto,system-ui,sans-serif;color:#e6edf3;height:100%}\n.up{color:#22c55e}.down{color:#f43f5e}.flat{color:#94a3b8}\n.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font-weight:700;font-size:12px;font-variant-numeric:tabular-nums}\n.pill.up{background:rgba(34,197,94,.14)}.pill.down{background:rgba(244,63,94,.14)}.pill.flat{background:rgba(148,163,184,.14)}\n.mut{color:#8b98a9}\n.num{font-variant-numeric:tabular-nums}\n/* cabecalho */\n.topo{display:flex;align-items:center;gap:22px;height:100%;padding:4px 10px}\n.marca{display:flex;align-items:center;gap:12px;margin-right:auto}\n.logo-b3{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font-weight:900;font-size:17px;\n  background:linear-gradient(135deg,#0ea5e9,#22c55e);color:#04121f;box-shadow:0 6px 20px rgba(14,165,233,.35)}\n.marca h1{margin:0;font-size:21px;font-weight:800;letter-spacing:-.02em}\n.marca small{display:block;color:#8b98a9;font-size:12px;margin-top:2px}\n.idx{display:flex;flex-direction:column;padding:8px 16px;border-radius:14px;background:rgba(148,163,184,.07);border:1px solid rgba(148,163,184,.14);min-width:170px}\n.idx span{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#8b98a9}\n.idx b{font-size:20px;font-weight:800}\n.status{display:flex;flex-direction:column;align-items:flex-end;gap:4px}\n.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle}\n.aberto .dot{background:#22c55e;box-shadow:0 0 0 4px rgba(34,197,94,.18);animation:pulso 2s infinite}\n.fechado .dot{background:#f59e0b}\n@keyframes pulso{50%{box-shadow:0 0 0 7px rgba(34,197,94,0)}}\n/* resumo */\n.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;height:100%;padding:2px}\n.kpi{border-radius:14px;padding:12px 16px;background:rgba(148,163,184,.06);border:1px solid rgba(148,163,184,.12);display:flex;flex-direction:column;justify-content:center}\n.kpi span{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#8b98a9}\n.kpi b{font-size:24px;font-weight:800;margin-top:4px}\n.kpi small{color:#8b98a9;margin-top:2px}\n.barra-amplitude{display:flex;height:8px;border-radius:99px;overflow:hidden;margin-top:8px;background:#334155}\n.barra-amplitude i{display:block;height:100%}\n/* cartoes */\n.grade{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;padding:2px}\n.card{position:relative;border-radius:14px;padding:12px 14px;background:linear-gradient(180deg,rgba(148,163,184,.08),rgba(148,163,184,.03));\n  border:1px solid rgba(148,163,184,.13);overflow:hidden}\n.card:before{content:\"\";position:absolute;inset:0 auto 0 0;width:3px}\n.card.up:before{background:#22c55e}.card.down:before{background:#f43f5e}.card.flat:before{background:#64748b}\n.card .l1{display:flex;align-items:center;gap:10px}\n.card img,.mono{width:30px;height:30px;border-radius:9px;background:#fff;object-fit:contain;padding:3px;flex:none}\n.mono{display:grid;place-items:center;font-weight:800;font-size:11px;color:#04121f;background:linear-gradient(135deg,#38bdf8,#a78bfa);padding:0}\n.card .tk{font-weight:800;font-size:15px;color:#e6edf3}\n.card .nm{font-size:11px;color:#8b98a9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}\n.card .id{min-width:0;flex:1}\n.card .l2{display:flex;align-items:baseline;justify-content:space-between;margin-top:10px}\n.card .px{font-size:19px;font-weight:800;color:#e6edf3}\n.card .l3{display:flex;justify-content:space-between;font-size:11px;color:#8b98a9;margin-top:6px}\n.faixa{position:relative;height:5px;border-radius:99px;margin-top:9px;background:linear-gradient(90deg,#f43f5e,#f59e0b,#22c55e);opacity:.85}\n.faixa i{position:absolute;top:-3px;width:3px;height:11px;border-radius:2px;background:#fff;box-shadow:0 0 0 2px rgba(0,0,0,.35)}\n.faixa i.p0{left:calc(0% - 1px)}.faixa i.p1{left:calc(5% - 1px)}.faixa i.p2{left:calc(10% - 1px)}.faixa i.p3{left:calc(15% - 1px)}.faixa i.p4{left:calc(20% - 1px)}.faixa i.p5{left:calc(25% - 1px)}.faixa i.p6{left:calc(30% - 1px)}.faixa i.p7{left:calc(35% - 1px)}.faixa i.p8{left:calc(40% - 1px)}.faixa i.p9{left:calc(45% - 1px)}.faixa i.p10{left:calc(50% - 1px)}.faixa i.p11{left:calc(55% - 1px)}.faixa i.p12{left:calc(60% - 1px)}.faixa i.p13{left:calc(65% - 1px)}.faixa i.p14{left:calc(70% - 1px)}.faixa i.p15{left:calc(75% - 1px)}.faixa i.p16{left:calc(80% - 1px)}.faixa i.p17{left:calc(85% - 1px)}.faixa i.p18{left:calc(90% - 1px)}.faixa i.p19{left:calc(95% - 1px)}.faixa i.p20{left:calc(100% - 1px)}\n.rodape{display:flex;gap:18px;flex-wrap:wrap;align-items:center;font-size:12px;color:#8b98a9;padding:6px 10px}\n.rodape b{color:#c9d1d9}\n",
+    "afterRender": "",
+    "editors": [
+     "helpers",
+     "styles"
+    ],
+    "editor": {
+     "format": "auto",
+     "language": "html"
+    },
+    "externalStyles": [],
+    "contentPartials": [],
+    "wrap": false,
+    "status": ""
+   }
+  },
+  {
+   "id": 3,
+   "type": "row",
+   "title": "Maiores empresas da B3 · por valor de mercado",
+   "collapsed": false,
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 8
+   },
+   "panels": []
+  },
+  {
+   "id": 4,
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "",
+   "gridPos": {
+    "h": 17,
+    "w": 24,
+    "x": 0,
+    "y": 9
+   },
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "mercado"
+   },
+   "transparent": true,
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "mercado"
+     },
+     "editorMode": "code",
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT ticker, nome, setor, logo, preco, var_dia, market_cap, max52, min52, ret12m\nFROM v_ativo WHERE grupo = 'acao' ORDER BY posicao"
+    }
+   ],
+   "options": {
+    "renderMode": "allRows",
+    "content": "\n<div class=\"b3 grade\">\n{{#each data}}\n  <div class=\"card {{cls var_dia}}\">\n    <div class=\"l1\">{{#if logo}}<img src=\"{{logo}}\" alt=\"\">{{else}}<div class=\"mono\">{{ini ticker}}</div>{{/if}}\n      <div class=\"id\"><div class=\"tk\">{{ticker}}</div><div class=\"nm\" title=\"{{nome}}\">{{nome}}</div></div></div>\n    <div class=\"l2\"><span class=\"px num\">{{brl preco}}</span><span class=\"pill {{cls var_dia}}\">{{seta var_dia}} {{pct var_dia}}</span></div>\n    <div class=\"faixa\" title=\"Mínima e máxima de 52 semanas\"><i class=\"p{{pos52 preco min52 max52}}\"></i></div>\n    <div class=\"l3\"><span>{{bi market_cap}}</span><span>12m <b class=\"{{cls ret12m}}\">{{pct ret12m}}</b></span></div>\n  </div>\n{{/each}}\n</div>",
+    "defaultContent": "<div class='b3 mut'>Sem dados ainda: o coletor está carregando.</div>",
+    "helpers": "\nconst H = context.handlebars;\nconst n = v => (v === null || v === undefined || v === '' || isNaN(+v)) ? null : +v;\nH.registerHelper('brl', v => n(v) === null ? '—' : (+v).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'}));\nH.registerHelper('pct', v => n(v) === null ? '—' : ((+v > 0 ? '+' : '') + (+v).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + '%'));\nH.registerHelper('cls', v => n(v) === null || +v === 0 ? 'flat' : (+v > 0 ? 'up' : 'down'));\nH.registerHelper('seta', v => n(v) === null || +v === 0 ? '•' : (+v > 0 ? '▲' : '▼'));\nH.registerHelper('bi', v => n(v) === null ? '—' : 'R$ ' + (v / 1e9).toLocaleString('pt-BR', {maximumFractionDigits: v >= 1e11 ? 0 : 1}) + ' bi');\nH.registerHelper('mi', v => n(v) === null ? '—' : (v >= 1e9 ? 'R$ ' + (v / 1e9).toLocaleString('pt-BR', {maximumFractionDigits: 2}) + ' bi'\n                                                       : 'R$ ' + (v / 1e6).toLocaleString('pt-BR', {maximumFractionDigits: 1}) + ' mi'));\nH.registerHelper('pos52', (p, mn, mx) => (n(p) === null || n(mn) === null || n(mx) === null || +mx <= +mn) ? 10\n                          : Math.max(0, Math.min(20, Math.round(20 * (p - mn) / (mx - mn)))));\nH.registerHelper('ini', t => String(t || '').slice(0, 4));\nH.registerHelper('hora', t => t ? new Date(t).toLocaleString('pt-BR', {timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) : '—');\nH.registerHelper('data', t => t ? new Date(t + 'T12:00:00').toLocaleDateString('pt-BR') : '—');\nH.registerHelper('pregao', () => {\n  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', {timeZone: 'America/Sao_Paulo', weekday: 'short', hour: 'numeric', minute: 'numeric', hour12: false})\n    .formatToParts(new Date()).map(x => [x.type, x.value]));\n  const m = (+p.hour % 24) * 60 + +p.minute;\n  return !['Sat', 'Sun'].includes(p.weekday) && m >= 600 && m < 1075;\n});\nH.registerHelper('pct_de', (a, b) => (b ? (100 * a / b).toFixed(1) : 0));\n",
+    "styles": "\n:root{}\n.b3{font-family:Inter,\"Segoe UI\",Roboto,system-ui,sans-serif;color:#e6edf3;height:100%}\n.up{color:#22c55e}.down{color:#f43f5e}.flat{color:#94a3b8}\n.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font-weight:700;font-size:12px;font-variant-numeric:tabular-nums}\n.pill.up{background:rgba(34,197,94,.14)}.pill.down{background:rgba(244,63,94,.14)}.pill.flat{background:rgba(148,163,184,.14)}\n.mut{color:#8b98a9}\n.num{font-variant-numeric:tabular-nums}\n/* cabecalho */\n.topo{display:flex;align-items:center;gap:22px;height:100%;padding:4px 10px}\n.marca{display:flex;align-items:center;gap:12px;margin-right:auto}\n.logo-b3{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font-weight:900;font-size:17px;\n  background:linear-gradient(135deg,#0ea5e9,#22c55e);color:#04121f;box-shadow:0 6px 20px rgba(14,165,233,.35)}\n.marca h1{margin:0;font-size:21px;font-weight:800;letter-spacing:-.02em}\n.marca small{display:block;color:#8b98a9;font-size:12px;margin-top:2px}\n.idx{display:flex;flex-direction:column;padding:8px 16px;border-radius:14px;background:rgba(148,163,184,.07);border:1px solid rgba(148,163,184,.14);min-width:170px}\n.idx span{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#8b98a9}\n.idx b{font-size:20px;font-weight:800}\n.status{display:flex;flex-direction:column;align-items:flex-end;gap:4px}\n.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle}\n.aberto .dot{background:#22c55e;box-shadow:0 0 0 4px rgba(34,197,94,.18);animation:pulso 2s infinite}\n.fechado .dot{background:#f59e0b}\n@keyframes pulso{50%{box-shadow:0 0 0 7px rgba(34,197,94,0)}}\n/* resumo */\n.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;height:100%;padding:2px}\n.kpi{border-radius:14px;padding:12px 16px;background:rgba(148,163,184,.06);border:1px solid rgba(148,163,184,.12);display:flex;flex-direction:column;justify-content:center}\n.kpi span{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#8b98a9}\n.kpi b{font-size:24px;font-weight:800;margin-top:4px}\n.kpi small{color:#8b98a9;margin-top:2px}\n.barra-amplitude{display:flex;height:8px;border-radius:99px;overflow:hidden;margin-top:8px;background:#334155}\n.barra-amplitude i{display:block;height:100%}\n/* cartoes */\n.grade{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;padding:2px}\n.card{position:relative;border-radius:14px;padding:12px 14px;background:linear-gradient(180deg,rgba(148,163,184,.08),rgba(148,163,184,.03));\n  border:1px solid rgba(148,163,184,.13);overflow:hidden}\n.card:before{content:\"\";position:absolute;inset:0 auto 0 0;width:3px}\n.card.up:before{background:#22c55e}.card.down:before{background:#f43f5e}.card.flat:before{background:#64748b}\n.card .l1{display:flex;align-items:center;gap:10px}\n.card img,.mono{width:30px;height:30px;border-radius:9px;background:#fff;object-fit:contain;padding:3px;flex:none}\n.mono{display:grid;place-items:center;font-weight:800;font-size:11px;color:#04121f;background:linear-gradient(135deg,#38bdf8,#a78bfa);padding:0}\n.card .tk{font-weight:800;font-size:15px;color:#e6edf3}\n.card .nm{font-size:11px;color:#8b98a9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}\n.card .id{min-width:0;flex:1}\n.card .l2{display:flex;align-items:baseline;justify-content:space-between;margin-top:10px}\n.card .px{font-size:19px;font-weight:800;color:#e6edf3}\n.card .l3{display:flex;justify-content:space-between;font-size:11px;color:#8b98a9;margin-top:6px}\n.faixa{position:relative;height:5px;border-radius:99px;margin-top:9px;background:linear-gradient(90deg,#f43f5e,#f59e0b,#22c55e);opacity:.85}\n.faixa i{position:absolute;top:-3px;width:3px;height:11px;border-radius:2px;background:#fff;box-shadow:0 0 0 2px rgba(0,0,0,.35)}\n.faixa i.p0{left:calc(0% - 1px)}.faixa i.p1{left:calc(5% - 1px)}.faixa i.p2{left:calc(10% - 1px)}.faixa i.p3{left:calc(15% - 1px)}.faixa i.p4{left:calc(20% - 1px)}.faixa i.p5{left:calc(25% - 1px)}.faixa i.p6{left:calc(30% - 1px)}.faixa i.p7{left:calc(35% - 1px)}.faixa i.p8{left:calc(40% - 1px)}.faixa i.p9{left:calc(45% - 1px)}.faixa i.p10{left:calc(50% - 1px)}.faixa i.p11{left:calc(55% - 1px)}.faixa i.p12{left:calc(60% - 1px)}.faixa i.p13{left:calc(65% - 1px)}.faixa i.p14{left:calc(70% - 1px)}.faixa i.p15{left:calc(75% - 1px)}.faixa i.p16{left:calc(80% - 1px)}.faixa i.p17{left:calc(85% - 1px)}.faixa i.p18{left:calc(90% - 1px)}.faixa i.p19{left:calc(95% - 1px)}.faixa i.p20{left:calc(100% - 1px)}\n.rodape{display:flex;gap:18px;flex-wrap:wrap;align-items:center;font-size:12px;color:#8b98a9;padding:6px 10px}\n.rodape b{color:#c9d1d9}\n",
+    "afterRender": "",
+    "editors": [
+     "helpers",
+     "styles"
+    ],
+    "editor": {
+     "format": "auto",
+     "language": "html"
+    },
+    "externalStyles": [],
+    "contentPartials": [],
+    "wrap": false,
+    "status": ""
+   }
+  },
+  {
+   "id": 5,
+   "type": "volkovlabs-echarts-panel",
+   "title": "Valor de mercado por setor · cor = variação do dia",
+   "gridPos": {
+    "h": 13,
+    "w": 14,
+    "x": 0,
+    "y": 26
+   },
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "mercado"
+   },
+   "transparent": false,
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "mercado"
+     },
+     "editorMode": "code",
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT ticker, nome, COALESCE(setor, 'Outros') AS setor, market_cap, var_dia FROM v_ativo WHERE grupo = 'acao' AND market_cap > 0"
+    }
+   ],
+   "options": {
+    "renderer": "canvas",
+    "editorMode": "code",
+    "getOption": "\nconst S = context.panel.data.series[0];\nconst col = nome => { const f = S && S.fields.find(x => x.name === nome); return f ? Array.from(f.values) : []; };\nconst VERDE = '#22c55e', VERMELHO = '#f43f5e', CINZA = '#64748b', TXT = '#c9d1d9', GRADE = 'rgba(148,163,184,.12)';\nconst PALETA = ['#38bdf8','#22c55e','#f59e0b','#a78bfa','#f43f5e','#14b8a6','#eab308','#ec4899','#60a5fa','#84cc16'];\nconst pct = v => (v > 0 ? '+' : '') + Number(v).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + '%';\nconst brl = v => Number(v).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});\nconst base = {backgroundColor: 'transparent', textStyle: {color: TXT, fontFamily: 'Inter, Segoe UI, Roboto, sans-serif'}, animationDuration: 600};\n\nconst tk = col('ticker'), nm = col('nome'), st = col('setor'), cap = col('market_cap'), vr = col('var_dia');\nconst PT = {'Finance': 'Financeiro', 'Energy Minerals': 'Petróleo e mineração', 'Non-Energy Minerals': 'Mineração e siderurgia',\n  'Consumer Non-Durables': 'Consumo não cíclico', 'Consumer Durables': 'Consumo durável', 'Consumer Services': 'Serviços ao consumidor',\n  'Producer Manufacturing': 'Bens industriais', 'Utilities': 'Utilidade pública', 'Communications': 'Comunicações',\n  'Health Services': 'Saúde', 'Health Technology': 'Saúde', 'Process Industries': 'Indústria de base', 'Electronic Technology': 'Tecnologia e aeroespacial',\n  'Retail Trade': 'Varejo', 'Transportation': 'Transporte', 'Technology Services': 'Tecnologia', 'Commercial Services': 'Serviços comerciais',\n  'Industrial Services': 'Serviços industriais', 'Distribution Services': 'Distribuição', 'Miscellaneous': 'Outros', 'Outros': 'Outros'};\nconst setores = {};\ntk.forEach((t, i) => { const s = PT[st[i]] || st[i]; (setores[s] = setores[s] || []).push({name: t, value: [cap[i], vr[i]], nome: nm[i]}); });\nconst data = Object.entries(setores).map(([s, ch]) => ({name: s, children: ch}));\nreturn {...base,\n  tooltip: {formatter: p => p.data && p.data.nome ? `<b>${p.name}</b> · ${p.data.nome}<br/>Valor de mercado: R$ ${(p.value[0] / 1e9).toFixed(0)} bi<br/>Dia: ${pct(p.value[1])}` : `<b>${p.name}</b>`},\n  visualMap: {show: false, dimension: 1, min: -4, max: 4, inRange: {color: ['#be123c', '#f43f5e', '#334155', '#16a34a', '#22c55e']}},\n  series: [{type: 'treemap', roam: false, nodeClick: false, breadcrumb: {show: false}, width: '100%', height: '100%', top: 0, left: 0,\n    visualDimension: 1, data,\n    levels: [{itemStyle: {borderWidth: 0, gapWidth: 4}, upperLabel: {show: false}},\n             {itemStyle: {borderColor: '#111827', borderWidth: 2, gapWidth: 2, borderRadius: 8},\n              upperLabel: {show: true, height: 22, color: '#cbd5e1', fontSize: 12, fontWeight: 700, formatter: p => p.name}},\n             {itemStyle: {borderColor: 'rgba(17,24,39,.7)', borderWidth: 1, gapWidth: 1, borderRadius: 6}}],\n    label: {show: true, formatter: p => `{t|${p.name}}\\n{v|${pct(p.value[1])}}`, rich: {t: {fontSize: 13, fontWeight: 800, color: '#fff'}, v: {fontSize: 11, color: 'rgba(255,255,255,.85)'}}},\n    }]};\n",
+    "map": "none",
+    "editor": {
+     "format": "auto"
+    },
+    "themeEditor": {
+     "name": "default",
+     "config": "{}"
+    },
+    "baidu": {
+     "key": "",
+     "callback": "bmapReady"
+    },
+    "gaode": {
+     "key": "",
+     "plugin": "AMap.Scale,AMap.ToolBar"
+    },
+    "google": {
+     "key": "",
+     "callback": "gmapReady"
+    }
+   }
+  },
+  {
+   "id": 6,
+   "type": "volkovlabs-echarts-panel",
+   "title": "Variação do dia",
+   "gridPos": {
+    "h": 13,
+    "w": 10,
+    "x": 14,
+    "y": 26
+   },
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "mercado"
+   },
+   "transparent": false,
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "mercado"
+     },
+     "editorMode": "code",
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT ticker, var_dia FROM v_ativo WHERE grupo = 'acao' ORDER BY var_dia"
+    }
+   ],
+   "options": {
+    "renderer": "canvas",
+    "editorMode": "code",
+    "getOption": "\nconst S = context.panel.data.series[0];\nconst col = nome => { const f = S && S.fields.find(x => x.name === nome); return f ? Array.from(f.values) : []; };\nconst VERDE = '#22c55e', VERMELHO = '#f43f5e', CINZA = '#64748b', TXT = '#c9d1d9', GRADE = 'rgba(148,163,184,.12)';\nconst PALETA = ['#38bdf8','#22c55e','#f59e0b','#a78bfa','#f43f5e','#14b8a6','#eab308','#ec4899','#60a5fa','#84cc16'];\nconst pct = v => (v > 0 ? '+' : '') + Number(v).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + '%';\nconst brl = v => Number(v).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});\nconst base = {backgroundColor: 'transparent', textStyle: {color: TXT, fontFamily: 'Inter, Segoe UI, Roboto, sans-serif'}, animationDuration: 600};\n\nconst tk = col('ticker'), vr = col('var_dia').map(Number);\nreturn {...base,\n  grid: {left: 64, right: 46, top: 6, bottom: 6},\n  tooltip: {trigger: 'axis', axisPointer: {type: 'shadow'}, valueFormatter: pct},\n  xAxis: {type: 'value', axisLabel: {color: '#8b98a9', formatter: v => v + '%'}, splitLine: {lineStyle: {color: GRADE}}},\n  yAxis: {type: 'category', data: tk, axisLabel: {color: TXT, fontWeight: 600}, axisTick: {show: false}, axisLine: {show: false}},\n  series: [{type: 'bar', data: vr.map(v => ({value: v, itemStyle: {color: v >= 0 ? VERDE : VERMELHO, borderRadius: v >= 0 ? [0, 6, 6, 0] : [6, 0, 0, 6]}})),\n    barWidth: '62%', label: {show: true, position: 'right', color: '#8b98a9', fontSize: 10, formatter: p => pct(p.value)}}]};\n",
+    "map": "none",
+    "editor": {
+     "format": "auto"
+    },
+    "themeEditor": {
+     "name": "default",
+     "config": "{}"
+    },
+    "baidu": {
+     "key": "",
+     "callback": "bmapReady"
+    },
+    "gaode": {
+     "key": "",
+     "plugin": "AMap.Scale,AMap.ToolBar"
+    },
+    "google": {
+     "key": "",
+     "callback": "gmapReady"
+    }
+   }
+  },
+  {
+   "id": 7,
+   "type": "volkovlabs-echarts-panel",
+   "title": "Desempenho em 12 meses · base 100 (8 maiores)",
+   "gridPos": {
+    "h": 12,
+    "w": 15,
+    "x": 0,
+    "y": 39
+   },
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "mercado"
+   },
+   "transparent": false,
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "mercado"
+     },
+     "editorMode": "code",
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT b.data::timestamp AS data, b.ticker, b.base100 FROM v_base100 b\nWHERE b.grupo = 'acao' AND b.posicao <= 8 ORDER BY b.data"
+    }
+   ],
+   "options": {
+    "renderer": "canvas",
+    "editorMode": "code",
+    "getOption": "\nconst S = context.panel.data.series[0];\nconst col = nome => { const f = S && S.fields.find(x => x.name === nome); return f ? Array.from(f.values) : []; };\nconst VERDE = '#22c55e', VERMELHO = '#f43f5e', CINZA = '#64748b', TXT = '#c9d1d9', GRADE = 'rgba(148,163,184,.12)';\nconst PALETA = ['#38bdf8','#22c55e','#f59e0b','#a78bfa','#f43f5e','#14b8a6','#eab308','#ec4899','#60a5fa','#84cc16'];\nconst pct = v => (v > 0 ? '+' : '') + Number(v).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + '%';\nconst brl = v => Number(v).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});\nconst base = {backgroundColor: 'transparent', textStyle: {color: TXT, fontFamily: 'Inter, Segoe UI, Roboto, sans-serif'}, animationDuration: 600};\n\nconst dt = col('data'), tk = col('ticker'), v = col('base100').map(Number);\nconst por = {};\ndt.forEach((d, i) => { (por[tk[i]] = por[tk[i]] || []).push([d, v[i]]); });\nconst nomes = Object.keys(por);\nreturn {...base, color: PALETA,\n  legend: {top: 0, textStyle: {color: TXT}, icon: 'roundRect', itemWidth: 12, itemHeight: 4},\n  grid: {left: 44, right: 18, top: 34, bottom: 46},\n  tooltip: {trigger: 'axis', order: 'valueDesc', valueFormatter: x => Number(x).toFixed(1)},\n  xAxis: {type: 'time', axisLabel: {color: '#8b98a9'}, axisLine: {lineStyle: {color: GRADE}}},\n  yAxis: {type: 'value', scale: true, axisLabel: {color: '#8b98a9'}, splitLine: {lineStyle: {color: GRADE}}},\n  dataZoom: [{type: 'inside'}, {type: 'slider', height: 16, bottom: 8, borderColor: 'transparent', backgroundColor: 'rgba(148,163,184,.08)',\n              fillerColor: 'rgba(56,189,248,.18)', handleStyle: {color: '#38bdf8'}, textStyle: {color: '#8b98a9'}}],\n  series: nomes.map(n => ({name: n, type: 'line', showSymbol: false, smooth: 0.2, lineStyle: {width: 2}, data: por[n], emphasis: {focus: 'series'},\n    endLabel: {show: true, formatter: p => p.seriesName, color: 'inherit', fontSize: 10}})),\n  markLine: undefined};\n",
+    "map": "none",
+    "editor": {
+     "format": "auto"
+    },
+    "themeEditor": {
+     "name": "default",
+     "config": "{}"
+    },
+    "baidu": {
+     "key": "",
+     "callback": "bmapReady"
+    },
+    "gaode": {
+     "key": "",
+     "plugin": "AMap.Scale,AMap.ToolBar"
+    },
+    "google": {
+     "key": "",
+     "callback": "gmapReady"
+    }
+   }
+  },
+  {
+   "id": 8,
+   "type": "volkovlabs-echarts-panel",
+   "title": "$ativo · últimos 6 meses (candles, MM20 e volume)",
+   "gridPos": {
+    "h": 12,
+    "w": 9,
+    "x": 15,
+    "y": 39
+   },
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "mercado"
+   },
+   "transparent": false,
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "mercado"
+     },
+     "editorMode": "code",
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT data::timestamp AS data, abertura, fechamento, minima, maxima, volume_fin FROM v_diario\nWHERE ticker = '$ativo' AND data >= (SELECT max(data) FROM diario) - 180 ORDER BY data"
+    }
+   ],
+   "options": {
+    "renderer": "canvas",
+    "editorMode": "code",
+    "getOption": "\nconst S = context.panel.data.series[0];\nconst col = nome => { const f = S && S.fields.find(x => x.name === nome); return f ? Array.from(f.values) : []; };\nconst VERDE = '#22c55e', VERMELHO = '#f43f5e', CINZA = '#64748b', TXT = '#c9d1d9', GRADE = 'rgba(148,163,184,.12)';\nconst PALETA = ['#38bdf8','#22c55e','#f59e0b','#a78bfa','#f43f5e','#14b8a6','#eab308','#ec4899','#60a5fa','#84cc16'];\nconst pct = v => (v > 0 ? '+' : '') + Number(v).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + '%';\nconst brl = v => Number(v).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});\nconst base = {backgroundColor: 'transparent', textStyle: {color: TXT, fontFamily: 'Inter, Segoe UI, Roboto, sans-serif'}, animationDuration: 600};\n\nconst dt = col('data'), ab = col('abertura').map(Number), fe = col('fechamento').map(Number), mi = col('minima').map(Number), ma = col('maxima').map(Number), vol = col('volume_fin').map(Number);\nconst mm = (n) => fe.map((_, i) => i < n - 1 ? null : +(fe.slice(i - n + 1, i + 1).reduce((a, b) => a + b, 0) / n).toFixed(2));\nconst cats = dt.map(d => new Date(d).toLocaleDateString('pt-BR', {day: '2-digit', month: '2-digit'}));\nreturn {...base,\n  grid: [{left: 50, right: 14, top: 14, height: '62%'}, {left: 50, right: 14, top: '80%', height: '14%'}],\n  tooltip: {trigger: 'axis', axisPointer: {type: 'cross'}},\n  axisPointer: {link: [{xAxisIndex: 'all'}]},\n  xAxis: [{type: 'category', data: cats, axisLabel: {color: '#8b98a9'}, axisLine: {lineStyle: {color: GRADE}}, boundaryGap: true},\n          {type: 'category', data: cats, gridIndex: 1, axisLabel: {show: false}, axisTick: {show: false}, axisLine: {show: false}}],\n  yAxis: [{scale: true, axisLabel: {color: '#8b98a9'}, splitLine: {lineStyle: {color: GRADE}}},\n          {gridIndex: 1, axisLabel: {show: false}, splitLine: {show: false}}],\n  dataZoom: [{type: 'inside', xAxisIndex: [0, 1], start: 45, end: 100}],\n  series: [\n    {name: '$ativo', type: 'candlestick', data: dt.map((_, i) => [ab[i], fe[i], mi[i], ma[i]]),\n     itemStyle: {color: VERDE, color0: VERMELHO, borderColor: VERDE, borderColor0: VERMELHO}},\n    {name: 'MM20', type: 'line', data: mm(20), showSymbol: false, lineStyle: {width: 1.5, color: '#f59e0b'}},\n    {name: 'Volume (R$)', type: 'bar', xAxisIndex: 1, yAxisIndex: 1, data: vol.map((v, i) => ({value: v, itemStyle: {color: fe[i] >= ab[i] ? 'rgba(34,197,94,.45)' : 'rgba(244,63,94,.45)'}}))}]};\n",
+    "map": "none",
+    "editor": {
+     "format": "auto"
+    },
+    "themeEditor": {
+     "name": "default",
+     "config": "{}"
+    },
+    "baidu": {
+     "key": "",
+     "callback": "bmapReady"
+    },
+    "gaode": {
+     "key": "",
+     "plugin": "AMap.Scale,AMap.ToolBar"
+    },
+    "google": {
+     "key": "",
+     "callback": "gmapReady"
+    }
+   }
+  },
+  {
+   "id": 9,
+   "type": "row",
+   "title": "Maiores FIIs · por liquidez mediana diária (30 dias)",
+   "collapsed": false,
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 51
+   },
+   "panels": []
+  },
+  {
+   "id": 10,
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "",
+   "gridPos": {
+    "h": 17,
+    "w": 24,
+    "x": 0,
+    "y": 52
+   },
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "mercado"
+   },
+   "transparent": true,
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "mercado"
+     },
+     "editorMode": "code",
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT ticker, nome, preco, var_dia, liq30, max52, min52, ret30, ret12m\nFROM v_ativo WHERE grupo = 'fii' ORDER BY posicao"
+    }
+   ],
+   "options": {
+    "renderMode": "allRows",
+    "content": "\n<div class=\"b3 grade\">\n{{#each data}}\n  <div class=\"card {{cls var_dia}}\">\n    <div class=\"l1\"><div class=\"mono\">{{ini ticker}}</div>\n      <div class=\"id\"><div class=\"tk\">{{ticker}}</div><div class=\"nm\" title=\"{{nome}}\">{{nome}}</div></div></div>\n    <div class=\"l2\"><span class=\"px num\">{{brl preco}}</span><span class=\"pill {{cls var_dia}}\">{{seta var_dia}} {{pct var_dia}}</span></div>\n    <div class=\"faixa\" title=\"Mínima e máxima de 52 semanas\"><i class=\"p{{pos52 preco min52 max52}}\"></i></div>\n    <div class=\"l3\"><span>Liq. {{mi liq30}}/dia</span><span>12m <b class=\"{{cls ret12m}}\">{{pct ret12m}}</b></span></div>\n  </div>\n{{/each}}\n</div>",
+    "defaultContent": "<div class='b3 mut'>Sem dados ainda: o coletor está carregando.</div>",
+    "helpers": "\nconst H = context.handlebars;\nconst n = v => (v === null || v === undefined || v === '' || isNaN(+v)) ? null : +v;\nH.registerHelper('brl', v => n(v) === null ? '—' : (+v).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'}));\nH.registerHelper('pct', v => n(v) === null ? '—' : ((+v > 0 ? '+' : '') + (+v).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + '%'));\nH.registerHelper('cls', v => n(v) === null || +v === 0 ? 'flat' : (+v > 0 ? 'up' : 'down'));\nH.registerHelper('seta', v => n(v) === null || +v === 0 ? '•' : (+v > 0 ? '▲' : '▼'));\nH.registerHelper('bi', v => n(v) === null ? '—' : 'R$ ' + (v / 1e9).toLocaleString('pt-BR', {maximumFractionDigits: v >= 1e11 ? 0 : 1}) + ' bi');\nH.registerHelper('mi', v => n(v) === null ? '—' : (v >= 1e9 ? 'R$ ' + (v / 1e9).toLocaleString('pt-BR', {maximumFractionDigits: 2}) + ' bi'\n                                                       : 'R$ ' + (v / 1e6).toLocaleString('pt-BR', {maximumFractionDigits: 1}) + ' mi'));\nH.registerHelper('pos52', (p, mn, mx) => (n(p) === null || n(mn) === null || n(mx) === null || +mx <= +mn) ? 10\n                          : Math.max(0, Math.min(20, Math.round(20 * (p - mn) / (mx - mn)))));\nH.registerHelper('ini', t => String(t || '').slice(0, 4));\nH.registerHelper('hora', t => t ? new Date(t).toLocaleString('pt-BR', {timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) : '—');\nH.registerHelper('data', t => t ? new Date(t + 'T12:00:00').toLocaleDateString('pt-BR') : '—');\nH.registerHelper('pregao', () => {\n  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', {timeZone: 'America/Sao_Paulo', weekday: 'short', hour: 'numeric', minute: 'numeric', hour12: false})\n    .formatToParts(new Date()).map(x => [x.type, x.value]));\n  const m = (+p.hour % 24) * 60 + +p.minute;\n  return !['Sat', 'Sun'].includes(p.weekday) && m >= 600 && m < 1075;\n});\nH.registerHelper('pct_de', (a, b) => (b ? (100 * a / b).toFixed(1) : 0));\n",
+    "styles": "\n:root{}\n.b3{font-family:Inter,\"Segoe UI\",Roboto,system-ui,sans-serif;color:#e6edf3;height:100%}\n.up{color:#22c55e}.down{color:#f43f5e}.flat{color:#94a3b8}\n.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font-weight:700;font-size:12px;font-variant-numeric:tabular-nums}\n.pill.up{background:rgba(34,197,94,.14)}.pill.down{background:rgba(244,63,94,.14)}.pill.flat{background:rgba(148,163,184,.14)}\n.mut{color:#8b98a9}\n.num{font-variant-numeric:tabular-nums}\n/* cabecalho */\n.topo{display:flex;align-items:center;gap:22px;height:100%;padding:4px 10px}\n.marca{display:flex;align-items:center;gap:12px;margin-right:auto}\n.logo-b3{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font-weight:900;font-size:17px;\n  background:linear-gradient(135deg,#0ea5e9,#22c55e);color:#04121f;box-shadow:0 6px 20px rgba(14,165,233,.35)}\n.marca h1{margin:0;font-size:21px;font-weight:800;letter-spacing:-.02em}\n.marca small{display:block;color:#8b98a9;font-size:12px;margin-top:2px}\n.idx{display:flex;flex-direction:column;padding:8px 16px;border-radius:14px;background:rgba(148,163,184,.07);border:1px solid rgba(148,163,184,.14);min-width:170px}\n.idx span{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#8b98a9}\n.idx b{font-size:20px;font-weight:800}\n.status{display:flex;flex-direction:column;align-items:flex-end;gap:4px}\n.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle}\n.aberto .dot{background:#22c55e;box-shadow:0 0 0 4px rgba(34,197,94,.18);animation:pulso 2s infinite}\n.fechado .dot{background:#f59e0b}\n@keyframes pulso{50%{box-shadow:0 0 0 7px rgba(34,197,94,0)}}\n/* resumo */\n.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;height:100%;padding:2px}\n.kpi{border-radius:14px;padding:12px 16px;background:rgba(148,163,184,.06);border:1px solid rgba(148,163,184,.12);display:flex;flex-direction:column;justify-content:center}\n.kpi span{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#8b98a9}\n.kpi b{font-size:24px;font-weight:800;margin-top:4px}\n.kpi small{color:#8b98a9;margin-top:2px}\n.barra-amplitude{display:flex;height:8px;border-radius:99px;overflow:hidden;margin-top:8px;background:#334155}\n.barra-amplitude i{display:block;height:100%}\n/* cartoes */\n.grade{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;padding:2px}\n.card{position:relative;border-radius:14px;padding:12px 14px;background:linear-gradient(180deg,rgba(148,163,184,.08),rgba(148,163,184,.03));\n  border:1px solid rgba(148,163,184,.13);overflow:hidden}\n.card:before{content:\"\";position:absolute;inset:0 auto 0 0;width:3px}\n.card.up:before{background:#22c55e}.card.down:before{background:#f43f5e}.card.flat:before{background:#64748b}\n.card .l1{display:flex;align-items:center;gap:10px}\n.card img,.mono{width:30px;height:30px;border-radius:9px;background:#fff;object-fit:contain;padding:3px;flex:none}\n.mono{display:grid;place-items:center;font-weight:800;font-size:11px;color:#04121f;background:linear-gradient(135deg,#38bdf8,#a78bfa);padding:0}\n.card .tk{font-weight:800;font-size:15px;color:#e6edf3}\n.card .nm{font-size:11px;color:#8b98a9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}\n.card .id{min-width:0;flex:1}\n.card .l2{display:flex;align-items:baseline;justify-content:space-between;margin-top:10px}\n.card .px{font-size:19px;font-weight:800;color:#e6edf3}\n.card .l3{display:flex;justify-content:space-between;font-size:11px;color:#8b98a9;margin-top:6px}\n.faixa{position:relative;height:5px;border-radius:99px;margin-top:9px;background:linear-gradient(90deg,#f43f5e,#f59e0b,#22c55e);opacity:.85}\n.faixa i{position:absolute;top:-3px;width:3px;height:11px;border-radius:2px;background:#fff;box-shadow:0 0 0 2px rgba(0,0,0,.35)}\n.faixa i.p0{left:calc(0% - 1px)}.faixa i.p1{left:calc(5% - 1px)}.faixa i.p2{left:calc(10% - 1px)}.faixa i.p3{left:calc(15% - 1px)}.faixa i.p4{left:calc(20% - 1px)}.faixa i.p5{left:calc(25% - 1px)}.faixa i.p6{left:calc(30% - 1px)}.faixa i.p7{left:calc(35% - 1px)}.faixa i.p8{left:calc(40% - 1px)}.faixa i.p9{left:calc(45% - 1px)}.faixa i.p10{left:calc(50% - 1px)}.faixa i.p11{left:calc(55% - 1px)}.faixa i.p12{left:calc(60% - 1px)}.faixa i.p13{left:calc(65% - 1px)}.faixa i.p14{left:calc(70% - 1px)}.faixa i.p15{left:calc(75% - 1px)}.faixa i.p16{left:calc(80% - 1px)}.faixa i.p17{left:calc(85% - 1px)}.faixa i.p18{left:calc(90% - 1px)}.faixa i.p19{left:calc(95% - 1px)}.faixa i.p20{left:calc(100% - 1px)}\n.rodape{display:flex;gap:18px;flex-wrap:wrap;align-items:center;font-size:12px;color:#8b98a9;padding:6px 10px}\n.rodape b{color:#c9d1d9}\n",
+    "afterRender": "",
+    "editors": [
+     "helpers",
+     "styles"
+    ],
+    "editor": {
+     "format": "auto",
+     "language": "html"
+    },
+    "externalStyles": [],
+    "contentPartials": [],
+    "wrap": false,
+    "status": ""
+   }
+  },
+  {
+   "id": 11,
+   "type": "volkovlabs-echarts-panel",
+   "title": "FIIs · retorno 12 meses x 30 dias (tamanho = liquidez)",
+   "gridPos": {
+    "h": 13,
+    "w": 14,
+    "x": 0,
+    "y": 69
+   },
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "mercado"
+   },
+   "transparent": false,
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "mercado"
+     },
+     "editorMode": "code",
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT ticker, nome, ret12m, ret30, liq30 FROM v_ativo WHERE grupo = 'fii' AND ret12m IS NOT NULL"
+    }
+   ],
+   "options": {
+    "renderer": "canvas",
+    "editorMode": "code",
+    "getOption": "\nconst S = context.panel.data.series[0];\nconst col = nome => { const f = S && S.fields.find(x => x.name === nome); return f ? Array.from(f.values) : []; };\nconst VERDE = '#22c55e', VERMELHO = '#f43f5e', CINZA = '#64748b', TXT = '#c9d1d9', GRADE = 'rgba(148,163,184,.12)';\nconst PALETA = ['#38bdf8','#22c55e','#f59e0b','#a78bfa','#f43f5e','#14b8a6','#eab308','#ec4899','#60a5fa','#84cc16'];\nconst pct = v => (v > 0 ? '+' : '') + Number(v).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + '%';\nconst brl = v => Number(v).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});\nconst base = {backgroundColor: 'transparent', textStyle: {color: TXT, fontFamily: 'Inter, Segoe UI, Roboto, sans-serif'}, animationDuration: 600};\n\nconst tk = col('ticker'), nm = col('nome'), r12 = col('ret12m').map(Number), r30 = col('ret30').map(Number), liq = col('liq30').map(Number);\nconst maxL = Math.max(...liq.filter(x => x > 0), 1);\nreturn {...base,\n  grid: {left: 54, right: 30, top: 34, bottom: 44},\n  tooltip: {formatter: p => `<b>${p.data[3]}</b> · ${p.data[4]}<br/>12 meses: ${pct(p.data[0])}<br/>30 dias: ${pct(p.data[1])}<br/>Liquidez: R$ ${(p.data[2] / 1e6).toFixed(1)} mi/dia`},\n  xAxis: {name: 'Retorno 12 meses', nameLocation: 'middle', nameGap: 26, nameTextStyle: {color: '#8b98a9'}, axisLabel: {color: '#8b98a9', formatter: v => v + '%'}, splitLine: {lineStyle: {color: GRADE}}},\n  yAxis: {name: 'Retorno 30 dias', nameLocation: 'end', nameGap: 12, nameTextStyle: {color: '#8b98a9', align: 'left'}, axisLabel: {color: '#8b98a9', formatter: v => v + '%'}, splitLine: {lineStyle: {color: GRADE}}},\n  series: [{type: 'scatter', data: tk.map((t, i) => [r12[i], r30[i], liq[i], t, nm[i]]),\n    symbolSize: d => 10 + 34 * Math.sqrt((d[2] || 0) / maxL),\n    itemStyle: {color: p => p.data[0] >= 0 ? 'rgba(34,197,94,.75)' : 'rgba(244,63,94,.75)', borderColor: 'rgba(255,255,255,.35)'},\n    label: {show: true, formatter: p => p.data[3], position: 'top', color: TXT, fontSize: 10},\n    markLine: {silent: true, symbol: 'none', lineStyle: {color: 'rgba(148,163,184,.4)', type: 'dashed'}, data: [{xAxis: 0}, {yAxis: 0}]}}]};\n",
+    "map": "none",
+    "editor": {
+     "format": "auto"
+    },
+    "themeEditor": {
+     "name": "default",
+     "config": "{}"
+    },
+    "baidu": {
+     "key": "",
+     "callback": "bmapReady"
+    },
+    "gaode": {
+     "key": "",
+     "plugin": "AMap.Scale,AMap.ToolBar"
+    },
+    "google": {
+     "key": "",
+     "callback": "gmapReady"
+    }
+   }
+  },
+  {
+   "id": 12,
+   "type": "volkovlabs-echarts-panel",
+   "title": "FIIs · retorno em 12 meses",
+   "gridPos": {
+    "h": 13,
+    "w": 10,
+    "x": 14,
+    "y": 69
+   },
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "mercado"
+   },
+   "transparent": false,
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "mercado"
+     },
+     "editorMode": "code",
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT ticker, ret12m FROM v_ativo WHERE grupo = 'fii' AND ret12m IS NOT NULL ORDER BY ret12m"
+    }
+   ],
+   "options": {
+    "renderer": "canvas",
+    "editorMode": "code",
+    "getOption": "\nconst S = context.panel.data.series[0];\nconst col = nome => { const f = S && S.fields.find(x => x.name === nome); return f ? Array.from(f.values) : []; };\nconst VERDE = '#22c55e', VERMELHO = '#f43f5e', CINZA = '#64748b', TXT = '#c9d1d9', GRADE = 'rgba(148,163,184,.12)';\nconst PALETA = ['#38bdf8','#22c55e','#f59e0b','#a78bfa','#f43f5e','#14b8a6','#eab308','#ec4899','#60a5fa','#84cc16'];\nconst pct = v => (v > 0 ? '+' : '') + Number(v).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + '%';\nconst brl = v => Number(v).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});\nconst base = {backgroundColor: 'transparent', textStyle: {color: TXT, fontFamily: 'Inter, Segoe UI, Roboto, sans-serif'}, animationDuration: 600};\n\nconst tk = col('ticker'), r = col('ret12m').map(Number);\nreturn {...base,\n  grid: {left: 62, right: 50, top: 6, bottom: 6},\n  tooltip: {trigger: 'axis', axisPointer: {type: 'shadow'}, valueFormatter: pct},\n  xAxis: {type: 'value', axisLabel: {color: '#8b98a9', formatter: v => v + '%'}, splitLine: {lineStyle: {color: GRADE}}},\n  yAxis: {type: 'category', data: tk, axisLabel: {color: TXT, fontWeight: 600}, axisTick: {show: false}, axisLine: {show: false}},\n  series: [{type: 'bar', data: r.map(v => ({value: v, itemStyle: {color: v >= 0 ? {type: 'linear', x: 0, y: 0, x2: 1, y2: 0, colorStops: [{offset: 0, color: 'rgba(34,197,94,.35)'}, {offset: 1, color: VERDE}]}\n                                                                           : {type: 'linear', x: 1, y: 0, x2: 0, y2: 0, colorStops: [{offset: 0, color: 'rgba(244,63,94,.35)'}, {offset: 1, color: VERMELHO}]},\n                                                     borderRadius: v >= 0 ? [0, 6, 6, 0] : [6, 0, 0, 6]}})),\n    barWidth: '62%', label: {show: true, position: 'right', color: '#8b98a9', fontSize: 10, formatter: p => pct(p.value)}}]};\n",
+    "map": "none",
+    "editor": {
+     "format": "auto"
+    },
+    "themeEditor": {
+     "name": "default",
+     "config": "{}"
+    },
+    "baidu": {
+     "key": "",
+     "callback": "bmapReady"
+    },
+    "gaode": {
+     "key": "",
+     "plugin": "AMap.Scale,AMap.ToolBar"
+    },
+    "google": {
+     "key": "",
+     "callback": "gmapReady"
+    }
+   }
+  },
+  {
+   "id": 13,
+   "type": "marcusolsson-dynamictext-panel",
+   "title": "",
+   "gridPos": {
+    "h": 3,
+    "w": 24,
+    "x": 0,
+    "y": 82
+   },
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "mercado"
+   },
+   "transparent": true,
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "mercado"
+     },
+     "editorMode": "code",
+     "format": "table",
+     "rawQuery": true,
+     "rawSql": "SELECT (SELECT max(ultima) FROM coleta WHERE fonte='brapi') AS brapi, (SELECT max(data)::text FROM diario) AS b3,\n       (SELECT string_agg(ticker || ' ' || to_char(data, 'DD/MM/YY') || ' (x' || trim(to_char(CASE WHEN fator >= 1 THEN fator ELSE 1/fator END, 'FM999')) ||\n                          CASE WHEN fator >= 1 THEN ' desdobr.)' ELSE ' grup.)' END, ', ') FROM evento) AS eventos"
+    }
+   ],
+   "options": {
+    "renderMode": "allRows",
+    "content": "\n{{#each data}}\n<div class=\"b3 rodape\">\n  <span>Fontes: <b>brapi.dev</b> (cotação do dia, atualizada a cada 5 min no pregão; {{hora brapi}}) e <b>B3 · COTAHIST</b> (histórico oficial diário, até {{data b3}}).</span>\n  <span>Maiores empresas por valor de mercado; maiores FIIs por liquidez mediana diária (30 dias). Ibovespa e IFIX pelos ETFs BOVA11 e XFIX11.</span>\n  <span>Preços históricos ajustados por desdobramento/grupamento, não por proventos{{#if eventos}} ({{eventos}}){{/if}}. Não é recomendação de investimento.</span>\n</div>\n{{/each}}",
+    "defaultContent": "<div class='b3 mut'>Sem dados ainda: o coletor está carregando.</div>",
+    "helpers": "\nconst H = context.handlebars;\nconst n = v => (v === null || v === undefined || v === '' || isNaN(+v)) ? null : +v;\nH.registerHelper('brl', v => n(v) === null ? '—' : (+v).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'}));\nH.registerHelper('pct', v => n(v) === null ? '—' : ((+v > 0 ? '+' : '') + (+v).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + '%'));\nH.registerHelper('cls', v => n(v) === null || +v === 0 ? 'flat' : (+v > 0 ? 'up' : 'down'));\nH.registerHelper('seta', v => n(v) === null || +v === 0 ? '•' : (+v > 0 ? '▲' : '▼'));\nH.registerHelper('bi', v => n(v) === null ? '—' : 'R$ ' + (v / 1e9).toLocaleString('pt-BR', {maximumFractionDigits: v >= 1e11 ? 0 : 1}) + ' bi');\nH.registerHelper('mi', v => n(v) === null ? '—' : (v >= 1e9 ? 'R$ ' + (v / 1e9).toLocaleString('pt-BR', {maximumFractionDigits: 2}) + ' bi'\n                                                       : 'R$ ' + (v / 1e6).toLocaleString('pt-BR', {maximumFractionDigits: 1}) + ' mi'));\nH.registerHelper('pos52', (p, mn, mx) => (n(p) === null || n(mn) === null || n(mx) === null || +mx <= +mn) ? 10\n                          : Math.max(0, Math.min(20, Math.round(20 * (p - mn) / (mx - mn)))));\nH.registerHelper('ini', t => String(t || '').slice(0, 4));\nH.registerHelper('hora', t => t ? new Date(t).toLocaleString('pt-BR', {timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) : '—');\nH.registerHelper('data', t => t ? new Date(t + 'T12:00:00').toLocaleDateString('pt-BR') : '—');\nH.registerHelper('pregao', () => {\n  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', {timeZone: 'America/Sao_Paulo', weekday: 'short', hour: 'numeric', minute: 'numeric', hour12: false})\n    .formatToParts(new Date()).map(x => [x.type, x.value]));\n  const m = (+p.hour % 24) * 60 + +p.minute;\n  return !['Sat', 'Sun'].includes(p.weekday) && m >= 600 && m < 1075;\n});\nH.registerHelper('pct_de', (a, b) => (b ? (100 * a / b).toFixed(1) : 0));\n",
+    "styles": "\n:root{}\n.b3{font-family:Inter,\"Segoe UI\",Roboto,system-ui,sans-serif;color:#e6edf3;height:100%}\n.up{color:#22c55e}.down{color:#f43f5e}.flat{color:#94a3b8}\n.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font-weight:700;font-size:12px;font-variant-numeric:tabular-nums}\n.pill.up{background:rgba(34,197,94,.14)}.pill.down{background:rgba(244,63,94,.14)}.pill.flat{background:rgba(148,163,184,.14)}\n.mut{color:#8b98a9}\n.num{font-variant-numeric:tabular-nums}\n/* cabecalho */\n.topo{display:flex;align-items:center;gap:22px;height:100%;padding:4px 10px}\n.marca{display:flex;align-items:center;gap:12px;margin-right:auto}\n.logo-b3{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font-weight:900;font-size:17px;\n  background:linear-gradient(135deg,#0ea5e9,#22c55e);color:#04121f;box-shadow:0 6px 20px rgba(14,165,233,.35)}\n.marca h1{margin:0;font-size:21px;font-weight:800;letter-spacing:-.02em}\n.marca small{display:block;color:#8b98a9;font-size:12px;margin-top:2px}\n.idx{display:flex;flex-direction:column;padding:8px 16px;border-radius:14px;background:rgba(148,163,184,.07);border:1px solid rgba(148,163,184,.14);min-width:170px}\n.idx span{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#8b98a9}\n.idx b{font-size:20px;font-weight:800}\n.status{display:flex;flex-direction:column;align-items:flex-end;gap:4px}\n.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle}\n.aberto .dot{background:#22c55e;box-shadow:0 0 0 4px rgba(34,197,94,.18);animation:pulso 2s infinite}\n.fechado .dot{background:#f59e0b}\n@keyframes pulso{50%{box-shadow:0 0 0 7px rgba(34,197,94,0)}}\n/* resumo */\n.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;height:100%;padding:2px}\n.kpi{border-radius:14px;padding:12px 16px;background:rgba(148,163,184,.06);border:1px solid rgba(148,163,184,.12);display:flex;flex-direction:column;justify-content:center}\n.kpi span{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#8b98a9}\n.kpi b{font-size:24px;font-weight:800;margin-top:4px}\n.kpi small{color:#8b98a9;margin-top:2px}\n.barra-amplitude{display:flex;height:8px;border-radius:99px;overflow:hidden;margin-top:8px;background:#334155}\n.barra-amplitude i{display:block;height:100%}\n/* cartoes */\n.grade{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;padding:2px}\n.card{position:relative;border-radius:14px;padding:12px 14px;background:linear-gradient(180deg,rgba(148,163,184,.08),rgba(148,163,184,.03));\n  border:1px solid rgba(148,163,184,.13);overflow:hidden}\n.card:before{content:\"\";position:absolute;inset:0 auto 0 0;width:3px}\n.card.up:before{background:#22c55e}.card.down:before{background:#f43f5e}.card.flat:before{background:#64748b}\n.card .l1{display:flex;align-items:center;gap:10px}\n.card img,.mono{width:30px;height:30px;border-radius:9px;background:#fff;object-fit:contain;padding:3px;flex:none}\n.mono{display:grid;place-items:center;font-weight:800;font-size:11px;color:#04121f;background:linear-gradient(135deg,#38bdf8,#a78bfa);padding:0}\n.card .tk{font-weight:800;font-size:15px;color:#e6edf3}\n.card .nm{font-size:11px;color:#8b98a9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}\n.card .id{min-width:0;flex:1}\n.card .l2{display:flex;align-items:baseline;justify-content:space-between;margin-top:10px}\n.card .px{font-size:19px;font-weight:800;color:#e6edf3}\n.card .l3{display:flex;justify-content:space-between;font-size:11px;color:#8b98a9;margin-top:6px}\n.faixa{position:relative;height:5px;border-radius:99px;margin-top:9px;background:linear-gradient(90deg,#f43f5e,#f59e0b,#22c55e);opacity:.85}\n.faixa i{position:absolute;top:-3px;width:3px;height:11px;border-radius:2px;background:#fff;box-shadow:0 0 0 2px rgba(0,0,0,.35)}\n.faixa i.p0{left:calc(0% - 1px)}.faixa i.p1{left:calc(5% - 1px)}.faixa i.p2{left:calc(10% - 1px)}.faixa i.p3{left:calc(15% - 1px)}.faixa i.p4{left:calc(20% - 1px)}.faixa i.p5{left:calc(25% - 1px)}.faixa i.p6{left:calc(30% - 1px)}.faixa i.p7{left:calc(35% - 1px)}.faixa i.p8{left:calc(40% - 1px)}.faixa i.p9{left:calc(45% - 1px)}.faixa i.p10{left:calc(50% - 1px)}.faixa i.p11{left:calc(55% - 1px)}.faixa i.p12{left:calc(60% - 1px)}.faixa i.p13{left:calc(65% - 1px)}.faixa i.p14{left:calc(70% - 1px)}.faixa i.p15{left:calc(75% - 1px)}.faixa i.p16{left:calc(80% - 1px)}.faixa i.p17{left:calc(85% - 1px)}.faixa i.p18{left:calc(90% - 1px)}.faixa i.p19{left:calc(95% - 1px)}.faixa i.p20{left:calc(100% - 1px)}\n.rodape{display:flex;gap:18px;flex-wrap:wrap;align-items:center;font-size:12px;color:#8b98a9;padding:6px 10px}\n.rodape b{color:#c9d1d9}\n",
+    "afterRender": "",
+    "editors": [
+     "helpers",
+     "styles"
+    ],
+    "editor": {
+     "format": "auto",
+     "language": "html"
+    },
+    "externalStyles": [],
+    "contentPartials": [],
+    "wrap": false,
+    "status": ""
+   }
+  }
+ ]
+}
