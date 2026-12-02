@@ -45,7 +45,9 @@
     try { u = new URL(url); } catch { return url; }
     const p = proxies.find(x => x.destino === u.origin || (x.enderecos || []).includes(u.origin));
     if (!p) return url;
-    const base = p.publico || (p.host ? `${loc.protocol}//${p.host}` : `${loc.protocol}//${loc.hostname}:${p.porta}`);
+    // painel aberto pelo IP (sem DNS/NPM): com porta propria configurada, vai por ela mesmo havendo HOST
+    const porIp = /^(\d+\.){3}\d+$|^\[|^localhost$/.test(loc.hostname) && p.porta;
+    const base = p.publico || (p.host && !porIp ? `${loc.protocol}//${p.host}` : `${loc.protocol}//${loc.hostname}:${p.porta}`);
     return base + u.pathname + u.search + u.hash;
   }
 
