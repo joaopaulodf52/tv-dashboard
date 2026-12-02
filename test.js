@@ -134,17 +134,18 @@ quadrants:
   assert.deepStrictEqual(info.proxies[0], {destino: `http://127.0.0.1:${ALVO}`, enderecos: [`http://127.0.0.1:${ALVO}`], porta: PPORTA, host: null, publico: null, tipo: "generico", login: "token", dashboards: []});
   assert.deepStrictEqual(info.proxies[1], {destino: `http://127.0.0.1:${GRAF}`, enderecos: [`http://127.0.0.1:${GRAF}`, "https://grafana.exemplo.gov.br"], porta: null, host: "grafana-tv.teste", publico: null, tipo: "grafana", login: "token", dashboards: ["noc1", "noc2"]});
   assert.strictEqual(info.salasEmDisco, true);
-  assert.strictEqual((await (await fetch(url("/health"))).json()).versao, info.versao);
+  const vcod = (await (await fetch(url("/health"))).json()).versao;   // versao do codigo (scripts ?v=)
+  assert.notStrictEqual(vcod, info.versao);   // a de /api/info tambem leva a config dos proxies: TV recarrega se ela mudar
 
   // ---------- arquivos estaticos: gzip, ETag/304, cache longo so para o .js da versao atual, cabecalhos de seguranca ----------
   const pg = await fetch(url("/"), {headers: {"Accept-Encoding": "gzip"}});
   assert.strictEqual(pg.headers.get("content-encoding"), "gzip");       // fetch descompacta sozinho
-  assert.match(await pg.text(), new RegExp(`src="util\\.js\\?v=${info.versao}"`));
+  assert.match(await pg.text(), new RegExp(`src="util\\.js\\?v=${vcod}"`));
   assert.strictEqual(pg.headers.get("cache-control"), "no-cache");
   assert.match(pg.headers.get("content-security-policy"), /frame-ancestors 'self'/);
   assert.strictEqual(pg.headers.get("x-content-type-options"), "nosniff");
   assert.strictEqual((await fetch(url("/"), {headers: {"If-None-Match": pg.headers.get("etag")}})).status, 304);
-  const js = await fetch(url(`/util.js?v=${info.versao}`));
+  const js = await fetch(url(`/util.js?v=${vcod}`));
   assert.match(js.headers.get("cache-control"), /immutable/);
   assert.strictEqual((await fetch(url("/util.js?v=velha"))).headers.get("cache-control"), "no-cache");  // versao velha: nao fixa
   assert.strictEqual((await fetch(url("/midia/codevasf-logo.svg"))).headers.get("content-type"), "image/svg+xml");

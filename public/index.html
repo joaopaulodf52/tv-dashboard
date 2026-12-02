@@ -395,12 +395,26 @@ $("#seg-res").addEventListener("click", e => { const b = e.target.closest("[data
 $("#seg-aj").addEventListener("click", e => { const b = e.target.closest("[data-v]"); if (b) { cfg.tela.ajuste = b.dataset.v; desenharEnquadramento(); } });
 
 // selo "via proxy" no link de um sistema com proxy configurado, com a saude dele (GET api/proxies a cada 30 s)
-let SAUDE = {};
+let SAUDE = {}, ALCANCE = {};
+// o navegador consegue abrir o endereco do proxy? (no-cors: so interessa se a conexao acontece; DNS/porta fechada falham)
+const testando = new Set();
+function testarAlcance(base) {
+  if (base in ALCANCE || testando.has(base)) return;
+  testando.add(base);
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 6000);
+  fetch(base + "/api/health", {mode: "no-cors", cache: "no-store", signal: c.signal})
+    .then(() => true, () => false).then(ok => { clearTimeout(t); testando.delete(base); ALCANCE[base] = ok; if (!$("#settings").classList.contains("hidden")) desenharAreas(); });
+}
 function seloProxy(url) {
   if (!urlOk(url) || viaProxy(url, PROXIES, location) === url) return "";
   const o = new URL(url).origin, p = PROXIES.find(x => x.destino === o || (x.enderecos || []).includes(o));
-  const s = p && SAUDE[p.destino], txt = !s || s.online === null ? "verificando" : s.online ? `online · ${s.latencia_ms} ms` : "fora do ar";
-  return `<span class="tag proxy ${s && s.online === false ? "fora" : ""}" title="Abre pelo proxy do servidor (libera o iframe e o login)${s && s.ultimo_erro ? " · último erro: " + esc(s.ultimo_erro) : ""}">via proxy · ${txt}</span>`;
+  const s = p && SAUDE[p.destino], base = new URL(viaProxy(url, PROXIES, location)).origin, daqui = ALCANCE[base];
+  testarAlcance(base);
+  // dois testes: o servidor alcanca o sistema (SAUDE) e ESTE navegador alcanca o endereco do proxy (ALCANCE)
+  let txt = !s || s.online === null ? "verificando" : s.online ? `online · ${s.latencia_ms} ms` : "sistema fora do ar", ruim = s && s.online === false;
+  if (daqui === false) { txt = `${base.replace(/^https?:\/\//, "")} inacessível deste navegador`; ruim = true; }
+  const dica = daqui === false ? ` · este navegador não abre ${base}: confira DNS/NPM do nome ou use PROXY_N_PORTA e abra o painel pelo IP` : "";
+  return `<span class="tag proxy ${ruim ? "fora" : ""}" title="Abre pelo proxy do servidor (libera o iframe e o login)${s && s.ultimo_erro ? " · último erro: " + esc(s.ultimo_erro) : ""}${esc(dica)}">via proxy · ${esc(txt)}</span>`;
 }
 async function atualizarSaude() {
   if (!PROXIES.length) return;

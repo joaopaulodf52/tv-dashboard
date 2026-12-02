@@ -165,11 +165,14 @@ setInterval(() => {  // TTL: limpa convites vencidos e salas sem ninguem ha 30 d
   }
 }, 60e3).unref();
 
+// versao vista pelas TVs: codigo + configuracao dos proxies. Mudou o .env (ex.: porta do proxy), as TVs
+// em exibicao se recarregam sozinhas e passam a usar o endereco novo.
+const VERSAO_INFO = crypto.createHash("sha256").update(VERSAO + JSON.stringify(PROXIES)).digest("hex").slice(0, 12);
 const servidor = http.createServer((req, res) => {
   let rota;
   try { rota = decodeURIComponent(new URL(req.url, "http://x").pathname); } catch { return json(res, 400, {erro: "url invalida"}); }
   if (rota === "/health") return json(res, 200, {ok: true, versao: VERSAO});
-  if (rota === "/api/info" && req.method === "GET") return json(res, 200, {versao: VERSAO, proxies: PROXIES, salasEmDisco: gravavel});
+  if (rota === "/api/info" && req.method === "GET") return json(res, 200, {versao: VERSAO_INFO, proxies: PROXIES, salasEmDisco: gravavel});
   if (rota === "/api/proxies" && req.method === "GET") return json(res, 200, PROXY.estados(CFG_PROXY, proxies));   // saude dos proxies (sem token)
   const m = /^\/api\/(sala|pin)\/([^/]+)(?:\/(versoes))?$/.exec(rota);
   if (m) return rotaSala(req, res, m[1], m[2], m[1] === "sala" ? m[3] : m[3] && "x");
