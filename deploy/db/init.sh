@@ -18,16 +18,6 @@ CREATE TABLE ativo (
   market_cap  numeric,
   atualizado  timestamptz
 );
--- cotacao ao longo do dia (so do universo acompanhado), a cada coleta
-CREATE TABLE intradia (
-  ts      timestamptz NOT NULL,
-  ticker  text NOT NULL,
-  preco   numeric,
-  var_dia numeric,
-  volume  bigint,
-  PRIMARY KEY (ticker, ts)
-);
-CREATE INDEX intradia_ts ON intradia (ts);
 -- historico diario oficial da B3 (COTAHIST), mercado a vista, lote padrao
 CREATE TABLE diario (
   data        date NOT NULL,

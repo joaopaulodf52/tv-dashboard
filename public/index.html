@@ -319,7 +319,11 @@ async function api(caminho, opcoes) {
   return d;
 }
 /* ---------- armazenamento: tudo fica no navegador de cada pessoa, nada vai para o servidor ---------- */
-const CHAVE = "rotativo-config";
+const CHAVE = "gti-uit-config";
+// migracao unica: navegadores que guardaram com os nomes antigos passam a usar os novos (sem perder nada)
+for (const [velha, nova] of [["rotativo-config", CHAVE], ["rotativo-sala", "gti-uit-sala"]]) {
+  try { const v = localStorage.getItem(velha); if (v !== null) { if (localStorage.getItem(nova) === null) localStorage.setItem(nova, v); localStorage.removeItem(velha); } } catch {}
+}
 async function salvar(mode) {
   cfg.mode = mode; cfg = normalizar(cfg);
   try { localStorage.setItem(CHAVE, JSON.stringify(cfg)); }
@@ -328,10 +332,31 @@ async function salvar(mode) {
 }
 // imagens e videos: arquivos no IndexedDB; na tela viram enderecos blob: (validos so nesta aba)
 const banco = new Promise((ok, erro) => {
-  const r = indexedDB.open("rotativo", 1);
-  r.onupgradeneeded = () => r.result.createObjectStore("midia", {keyPath: "nome"});
-  r.onsuccess = () => ok(r.result); r.onerror = () => erro(r.error); r.onblocked = () => erro(new Error("banco de mídia em uso por outra aba"));
+  const r = indexedDB.open("gti-uit", 1);
+  let novo = false;
+  r.onupgradeneeded = () => { novo = true; r.result.createObjectStore("midia", {keyPath: "nome"}); };
+  r.onsuccess = () => (novo ? migrarMidia(r.result) : Promise.resolve()).finally(() => ok(r.result));
+  r.onerror = () => erro(r.error); r.onblocked = () => erro(new Error("banco de mídia em uso por outra aba"));
 });
+// banco criado agora: traz as imagens e videos do banco com o nome antigo ("rotativo") e apaga o antigo
+function migrarMidia(db) {
+  return new Promise(fim => {
+    const v = indexedDB.open("rotativo");
+    v.onupgradeneeded = () => v.transaction.abort();   // nao existia: nada a migrar
+    v.onerror = () => fim();
+    v.onsuccess = () => {
+      const velho = v.result;
+      if (!velho.objectStoreNames.contains("midia")) { velho.close(); return fim(); }
+      const g = velho.transaction("midia").objectStore("midia").getAll();
+      g.onerror = () => { velho.close(); fim(); };
+      g.onsuccess = () => {
+        const t = db.transaction("midia", "readwrite"); g.result.forEach(m => t.objectStore("midia").put(m));
+        t.oncomplete = () => { velho.close(); indexedDB.deleteDatabase("rotativo"); fim(); };
+        t.onerror = t.onabort = () => { velho.close(); fim(); };   // falhou: o antigo fica, nada se perde
+      };
+    };
+  });
+}
 async function loja(modo, f) {
   const t = (await banco).transaction("midia", modo), r = f(t.objectStore("midia"));
   return new Promise((ok, erro) => { t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => erro(t.error || new Error("falhou")); });
@@ -792,7 +817,7 @@ aplicarTema();
 
 /* ---------- sala de sincronizacao (opcional): sem sala, nada disto roda ----------
    Fluxo:
-   1. Criar sala: novaSala() gera "<id>.<chave>" (aleatorios). Fica em localStorage "rotativo-sala".
+   1. Criar sala: novaSala() gera "<id>.<chave>" (aleatorios). Fica em localStorage "gti-uit-sala".
    2. Cada salvar() chama enviarSala(): cifra a config com a chave (AES-256-GCM) e faz PUT api/sala/<id>.
       O servidor guarda so esse blob opaco (em memoria) e repassa a quem esta ouvindo.
    3. ouvirSala() abre um EventSource (SSE) em api/sala/<id>: recebe o blob atual e cada alteracao,
@@ -802,7 +827,7 @@ aplicarTema();
       - PIN: chavesDoPin(PIN) -> {id, chave} de um convite que contem a sala, cifrado, guardado 5 min no servidor.
    O "mode" (configurar/exibir) nao viaja: cada tela decide o seu. Conflito: vale o ultimo que salvou. */
 // A configuracao (menos o modo, que e de cada tela) vai cifrada com a chave da sala; o servidor nao tem a chave.
-const CHAVE_SALA = "rotativo-sala";
+const CHAVE_SALA = "gti-uit-sala";
 let sala = pref(CHAVE_SALA), fonte = null, tvLink = false, pinTimer = 0;
 if (sala && !SALA.test(sala)) sala = null;
 const partesSala = () => sala.split(".");

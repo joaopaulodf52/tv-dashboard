@@ -87,8 +87,6 @@ const U = require("./public/util.js");
   const est = U.encaixe(800, 1000, 1920, 1080, "esticar");
   assert.ok(Math.abs(est.sx * 1920 - 800) < 1e-9 && Math.abs(est.sy * 1080 - 1000) < 1e-9);
 
-  assert.strictEqual(U.proximoZoom(100, 1), 110); assert.strictEqual(U.proximoZoom(100, -1), 90); assert.strictEqual(U.proximoZoom(400, 1), 400);
-  assert.strictEqual(U.proximoZoom(25, -1), 25); assert.strictEqual(U.proximoZoom(130, -1), 125); assert.strictEqual(U.proximoZoom(57, 0), 100);
 
   // YAML: ida e volta exata + arquivo escrito a mao
   const cfgY = {layout: 3, mode: "display", tela: {resolucao: "1920x1080", ajuste: "conter"}, quadrants: [

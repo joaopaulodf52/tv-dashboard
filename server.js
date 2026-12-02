@@ -1,4 +1,4 @@
-// Painel rotativo: servidor HTTP puro (sem dependencias) que entrega a pagina.
+// GTI-UIT: servidor HTTP puro (sem dependencias) que entrega o painel.
 // A configuracao e as imagens/videos ficam no navegador de cada pessoa (localStorage e IndexedDB).
 // Salas de sincronizacao (opcional): o servidor guarda so a configuracao ja cifrada no navegador,
 // em disco (DADOS_DIR) com as ultimas versoes, para sobreviver a reinicios e permitir desfazer.
@@ -178,7 +178,7 @@ const servidor = http.createServer((req, res) => {
   servir(req, res, alvo, new URL(req.url, "http://x").searchParams.get("v") === VERSAO && alvo.endsWith(".js"));
 });
 servidor.keepAliveTimeout = 65e3;   // maior que o keep-alive do proxy reverso (evita 502 esporadico em conexao reaproveitada)
-servidor.listen(PORT, () => console.log(`painel-rotativo na porta ${PORT} (dados no navegador; salas cifradas ${gravavel ? "em " + PASTA_SALAS : "so em memoria"})`));
+servidor.listen(PORT, () => console.log(`gti-uit na porta ${PORT} (dados no navegador; salas cifradas ${gravavel ? "em " + PASTA_SALAS : "so em memoria"})`));
 const proxies = PROXY.iniciar(CFG_PROXY);
 
 // docker stop: fecha as conexoes SSE (as TVs reconectam sozinhas) e sai na hora, sem esperar os 10 s do SIGKILL

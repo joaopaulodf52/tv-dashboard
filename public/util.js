@@ -195,18 +195,6 @@
     return lerYaml(t);
   }
 
-  // Zoom como o do navegador: degraus fixos, Ctrl + sobe e Ctrl - desce
-  const ZOOMS = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400];
-  function proximoZoom(atual, dir) {
-    if (dir === 0) return 100;
-    const z = Number(atual) || 100;
-    return dir > 0 ? ZOOMS.find(x => x > z) ?? 400 : [...ZOOMS].reverse().find(x => x < z) ?? 25;
-  }
-
-  // Traducao: o texto em portugues e a chave. "{}" no dicionario casa qualquer trecho (numeros, nomes) e e
-  // repassado na mesma ordem para a traducao. Sem traducao, devolve o original.
-  const padroes = new WeakMap();
-
   // Configuracao: aceita so o formato esperado; o que vier a mais e descartado, o que faltar volta ao padrao.
   // Vale para o que esta guardado no navegador e para o que e importado (YAML/JSON).
   const RESOLUCOES = ["auto", "1280x720", "1920x1080", "2560x1440", "3840x2160"];
@@ -266,11 +254,11 @@
   async function chavesDoPin(pin) {
     const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(String(pin)), "PBKDF2", false, ["deriveBits"]);
     const b = new Uint8Array(await crypto.subtle.deriveBits(
-      {name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode("rotativo-move/pin/v1"), iterations: 600000}, base, 384));
+      {name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode("gti-uit/pin/v1"), iterations: 600000}, base, 384));
     return {id: b64(b.slice(0, 16)), chave: b64(b.slice(16))};
   }
 
-  const api = {viaProxy, SALA, novaSala, cifrar, decifrar, novoPin, chavesDoPin, normalizar, padrao, nomeMidia, proximoZoom, paraEmbed, lerTempo, mostrarTempo, urlOk, tipoMidia, encaixe, paraYaml, lerYaml, lerConfigTexto};
+  const api = {viaProxy, SALA, novaSala, cifrar, decifrar, novoPin, chavesDoPin, normalizar, padrao, nomeMidia, paraEmbed, lerTempo, mostrarTempo, urlOk, tipoMidia, encaixe, paraYaml, lerYaml, lerConfigTexto};
   if (typeof module !== "undefined") module.exports = api;
   else Object.assign(raiz, api);
 })(this);

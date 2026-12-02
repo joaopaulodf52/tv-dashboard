@@ -1,8 +1,8 @@
 services:
-  painel-rotativo:
+  gti-uit:
     image: ghcr.io/joaopaulodf52/tv-dashboard:latest   # publicada pelo GitHub Actions a cada push na main
     build: .                                            # sem acesso ao registry: "docker compose up -d --build" constroi aqui
-    container_name: painel-rotativo
+    container_name: gti-uit
     restart: unless-stopped
     ports:
       - "${PORTA:-8080}:3000"

@@ -183,4 +183,4 @@ function publicos(cfg) {
   return cfg.sites.map(s => ({destino: s.destino, porta: s.porta, publico: s.publico || null, login: s.token ? "token" : "proprio"}));
 }
 
-module.exports = {lerConfig, iniciar, publicos, permitido, cidr, cookie, cabecalhosVolta, cabecalhosIda};
+module.exports = {lerConfig, iniciar, publicos, permitido, cidr, cookie};

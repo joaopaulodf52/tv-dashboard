@@ -16,6 +16,7 @@ import io
 import json
 import os
 import time
+import urllib.error
 import urllib.request
 import zipfile
 from zoneinfo import ZoneInfo
@@ -62,10 +63,6 @@ def coletar_atual(con):
     con.commit()
     atualizar_universo(con)
     with con.cursor() as c:
-        c.execute("""INSERT INTO intradia (ts, ticker, preco, var_dia, volume)
-                     SELECT %s, a.ticker, a.preco, a.var_dia, a.volume FROM ativo a JOIN universo u USING (ticker)
-                     ON CONFLICT DO NOTHING""", (agora,))
-        c.execute("DELETE FROM intradia WHERE ts < now() - interval '15 days'")
         c.execute("INSERT INTO coleta VALUES ('brapi', now(), %s) ON CONFLICT (fonte) DO UPDATE SET ultima=now(), detalhe=EXCLUDED.detalhe",
                   (f"{len(itens)} ativos",))
     con.commit()

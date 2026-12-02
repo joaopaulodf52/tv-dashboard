@@ -59,8 +59,8 @@ docker run -d --name gti-uit --restart unless-stopped -p 8080:3000 gti-uit
 
 ```sh
 udocker pull ghcr.io/joaopaulodf52/tv-dashboard:latest
-udocker create --name=rotativo ghcr.io/joaopaulodf52/tv-dashboard:latest
-nohup udocker run -e PORT=8080 rotativo > rotativo.log 2>&1 &
+udocker create --name=gti-uit ghcr.io/joaopaulodf52/tv-dashboard:latest
+nohup udocker run -e PORT=8080 gti-uit > gti-uit.log 2>&1 &
 ```
 
 O udocker não mapeia portas: o servidor escuta direto na porta do `PORT`.

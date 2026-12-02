@@ -8,7 +8,6 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 
 # ---------------------------------------------------------------- estilo comum (Business Text)
 CSS = r"""
-:root{}
 .b3{font-family:Inter,"Segoe UI",Roboto,system-ui,sans-serif;color:#e6edf3;height:100%}
 .up{color:#22c55e}.down{color:#f43f5e}.flat{color:#94a3b8}
 .pill{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font-weight:700;font-size:12px;font-variant-numeric:tabular-nums}
@@ -109,7 +108,7 @@ def grafico(pid, titulo, grid, sql, codigo, transparente=False):
 COMUM_JS = r"""
 const S = context.panel.data.series[0];
 const col = nome => { const f = S && S.fields.find(x => x.name === nome); return f ? Array.from(f.values) : []; };
-const VERDE = '#22c55e', VERMELHO = '#f43f5e', CINZA = '#64748b', TXT = '#c9d1d9', GRADE = 'rgba(148,163,184,.12)';
+const VERDE = '#22c55e', VERMELHO = '#f43f5e', TXT = '#c9d1d9', GRADE = 'rgba(148,163,184,.12)';
 const PALETA = ['#38bdf8','#22c55e','#f59e0b','#a78bfa','#f43f5e','#14b8a6','#eab308','#ec4899','#60a5fa','#84cc16'];
 const pct = v => (v > 0 ? '+' : '') + Number(v).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + '%';
 const brl = v => Number(v).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});
