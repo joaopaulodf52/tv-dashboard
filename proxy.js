@@ -124,11 +124,14 @@ const LEITURA = [
   /^\/api\/(health|login\/ping|annotations|frontend\/settings|user|user\/preferences|search)$/,
   /^\/api\/folders\/[\w-]+$/, /^\/api\/plugins\/[\w-]+\/settings$/, /^\/api\/prometheus\/grafana\/api\/v1\/rules$/,
   /^\/api\/datasources\/uid\/[\w-]+$/, /^\/api\/live\/ws$/,
+  // fontes de dados de plugin (Zabbix, Infinity...) buscam pelos "resources" do plugin: o mesmo que um Viewer faz no Grafana
+  /^\/api\/datasources\/uid\/[\w-]+\/resources(\/[\w./-]*)?$/, /^\/api\/datasources\/proxy\/uid\/[\w-]+(\/.*)?$/,
   // dashboard publico (Compartilhar -> externamente): publico por natureza, so leitura pelo token dele
   /^\/public-dashboards\/[\w-]+$/, /^\/api\/public\/dashboards\/[\w-]+(\/annotations)?$/,
 ];
 // POST que so leem: consulta dos paineis, metricas do navegador e avaliacao de feature flags (Grafana 12, OpenFeature)
 const ESCRITA_OK = [/^\/api\/ds\/query$/, /^\/api\/frontend-metrics$/, /^\/api\/public\/dashboards\/[\w-]+\/panels\/[\w-]+\/query$/,
+                    /^\/api\/datasources\/uid\/[\w-]+\/resources(\/[\w./-]*)?$/,   // consulta via plugin (ex.: Zabbix: POST .../resources/zabbix-api)
                     /^\/apis\/features\.grafana\.app\/[^/]+\/namespaces\/[^/]+\/ofrep\/v1\/evaluate\/flags(\/[\w.-]+)?$/];
 function liberadoGrafana(metodo, caminho, dashboards) {
   const lista = ["GET", "HEAD"].includes(metodo) ? LEITURA : metodo === "POST" ? ESCRITA_OK : [];
@@ -239,14 +242,17 @@ function iniciar(cfg = lerConfig(), log = console.log) {
   function atender(s, req, res) {
     s.estado.requisicoes++;
     if (!permitido(ipCliente(req, cfg.confiar), cfg.redes)) return negar(req, res, s, "rede fora de PROXY_PERMITIR");
-    const u = new URL(req.url, "http://x"), tk = token(s), origem = origemDoPedido(req, s), seguro = origem.startsWith("https:");
+    const u = new URL(req.url, "http://x"), origem = origemDoPedido(req, s), seguro = origem.startsWith("https:");
+    // dashboard publico e anonimo por natureza: vai sem o token (o Grafana trata como visitante, como em acesso direto)
+    const publico = s.tipo === "grafana" && /^\/(public-dashboards|api\/public)\//.test(u.pathname);
+    const tk = publico ? "" : token(s);
     const pagina = req.method === "GET" && /text\/html/.test(req.headers.accept || "");
     if (s.tipo === "grafana") {
       // TV: a raiz vai direto para o (primeiro) dashboard liberado
       if (u.pathname === "/" && pagina && s.dashboards.length) {
         res.writeHead(302, {Location: `/d/${s.dashboards[0]}${s.kiosk ? "?kiosk" : ""}`}); return res.end();
       }
-      if (tk && !liberadoGrafana(req.method, u.pathname, s.dashboards)) return negar(req, res, s, "fora do que a TV usa (somente leitura)");
+      if ((tk || (publico && token(s))) && !liberadoGrafana(req.method, u.pathname, s.dashboards)) return negar(req, res, s, "fora do que a TV usa (somente leitura)");
       if (s.kiosk && pagina && /^\/d\//.test(u.pathname) && !u.searchParams.has("kiosk")) {
         u.searchParams.set("kiosk", ""); res.writeHead(302, {Location: u.pathname + "?" + u.searchParams.toString().replace(/kiosk=(&|$)/, "kiosk$1")}); return res.end();
       }

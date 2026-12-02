@@ -238,6 +238,11 @@ quadrants:
   assert.strictEqual((await G("/api/public/dashboards/e2d941203f4b4afda3e13cca3f31e77a")).status, 200);
   assert.strictEqual((await G("/api/public/dashboards/e2d941203f4b4afda3e13cca3f31e77a/panels/4/query", {method: "POST", body: "{}"})).status, 200);
   assert.strictEqual((await G("/api/public/dashboards/e2d941203f4b4afda3e13cca3f31e77a", {method: "DELETE"})).status, 403);
+  assert.strictEqual((await (await G("/api/public/dashboards/e2d941203f4b4afda3e13cca3f31e77a")).json()).auth, null);   // publico: sem o token
+  const zbx = await G("/api/datasources/uid/zbx01/resources/zabbix-api", {method: "POST", body: "{}"});              // plugin Zabbix
+  assert.strictEqual(zbx.status, 200); assert.match((await zbx.json()).auth, /^Bearer glsa_/);
+  assert.strictEqual((await G("/api/datasources/uid/zbx01", {method: "DELETE"})).status, 403);
+  assert.strictEqual((await G("/api/datasources", {method: "POST", body: "{}"})).status, 403);
   const kio = await G("/d/noc1/noc?orgId=1", {headers: {Accept: "text/html"}});  // TV: kiosk sozinho
   assert.strictEqual(kio.status, 302); assert.strictEqual(kio.headers.get("location"), "/d/noc1/noc?orgId=1&kiosk");
   const raiz = await G("/", {headers: {Accept: "text/html"}});                   // raiz: primeiro dashboard liberado
