@@ -85,6 +85,9 @@ input.bad{border-color:var(--red)}
 .add{margin:0 12px 12px;width:calc(100% - 24px);justify-content:center;border-style:dashed;background:transparent;color:var(--mut)}
 .add:hover{color:var(--txt);border-color:var(--blue);background:#4f8cff0f}
 .dica{color:var(--mut);font-size:13px;margin-top:14px}
+.sy-lista{list-style:none;margin:10px 0 0;padding:0;max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.sy-lista li{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--line);font-size:13px}
+.sy-lista li:first-child{border-top:0}.sy-lista li span{margin-right:auto}.sy-lista li small{color:var(--mut)}
 .guia{margin:-14px 0 26px}.guia a{color:var(--blue)}
 .privado{margin-bottom:26px;padding:12px 16px;border-radius:var(--r2);border:1px solid #2fbf7155;background:#2fbf710f;font-size:13.5px}
 /* modais */
@@ -168,13 +171,9 @@ textarea:focus{outline:none;border-color:var(--blue)}
 :root[data-tema=claro] input:focus{background:#fff}
 :root[data-tema=claro] .modal{background:rgba(20,26,38,.35)}
 :root[data-tema=claro] .mid .th{background:#e9edf3}
-.btn.cafe{background:#ffdd00;border-color:#ffdd00;color:#1a1400;text-decoration:none}.btn.cafe:hover{background:#f2d000}
-.pix{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
-.pix code{font:600 15px ui-monospace,Consolas,monospace;margin-right:auto;user-select:all}
 #sync .box{width:min(560px,94vw)}.sy-linha{display:flex;gap:10px;align-items:center;margin-top:10px}.sy-linha .btn{flex:none}
 #sy-pinv{font:700 26px ui-monospace,Consolas,monospace;letter-spacing:.25em;user-select:all}#sy-criar{width:100%;justify-content:center}
 #b-sync.on{color:var(--green);border-color:var(--green)}
-#cafe .btn.cafe{width:100%;justify-content:center;margin-top:4px}#cafe .box{width:min(460px,94vw)}#cafe .dica{margin-top:10px}
 .btn.ico-t{width:40px;padding:0;justify-content:center;font-size:12.5px;font-weight:700}
 @media (max-width:980px){.layouts{grid-template-columns:repeat(2,minmax(0,1fr))}.areas,.enq{grid-template-columns:1fr}.top{flex-wrap:wrap;padding:14px 16px}.wrap{padding:20px 16px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -185,7 +184,6 @@ textarea:focus{outline:none;border-color:var(--blue)}
 <section id="settings" class="hidden">
   <header class="top">
     <div class="brand"><div class="logo"><i></i><i></i><i></i></div><div><h1>Painel Rotativo</h1><p>Telas de NOC com links, imagens e vídeos que se revezam</p></div></div>
-    <a class="btn cafe hidden" id="b-cafe" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">☕</span>Me pague um café</a>
     <a class="btn ghost" href="manual.html" target="_blank" rel="noopener" title="Como usar o painel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/></svg>Manual</a>
     <button class="btn ghost ico-t" id="b-idioma" title="Idioma: English" aria-label="Idioma: English">EN</button>
     <button class="btn ghost ico-t" id="b-tema" title="Tema claro" aria-label="Tema claro"></button>
@@ -250,21 +248,11 @@ textarea:focus{outline:none;border-color:var(--blue)}
     <div class="grade" id="md-grade"></div>
   </div>
 </div>
-<!-- me pague um cafe -->
-<div class="modal hidden" id="cafe" role="dialog" aria-modal="true" aria-labelledby="cf-t">
-  <div class="box">
-    <div class="box-h"><div><h3 id="cf-t">☕ Me pague um café</h3><p>Gostou do painel? Qualquer valor ajuda a manter o projeto.</p></div>
-      <button class="ico" id="cf-x" title="Fechar (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-    <a class="btn cafe hidden" id="cf-link" target="_blank" rel="noopener noreferrer">Cartão, Apple Pay ou Google Pay</a>
-    <div class="pix hidden" id="cf-pix"><b>Pix</b><code id="cf-chave"></code><button class="btn sm" id="cf-copiar">Copiar chave</button></div>
-    <p class="dica hidden" id="cf-dica">No app do banco: Pix → Pagar com chave → cole a chave.</p>
-  </div>
-</div>
 <!-- sala de sincronizacao -->
 <div class="modal hidden" id="sync" role="dialog" aria-modal="true" aria-labelledby="sy-t">
   <div class="box">
     <div class="box-h"><div><h3 id="sy-t">Sincronizar TVs</h3>
-      <p>Navegadores na mesma sala recebem cada alteração na hora. A configuração é cifrada neste navegador antes de sair: o servidor só repassa dados embaralhados, sem a chave, e não grava nada em disco. Imagens e vídeos enviados não vão junto.</p></div>
+      <p>Navegadores na mesma sala recebem cada alteração na hora. A configuração é cifrada neste navegador antes de sair: o servidor só repassa dados embaralhados, sem a chave. A sala fica guardada (cifrada) no servidor com as últimas versões, para sobreviver a reinícios e permitir desfazer. Imagens e vídeos enviados não vão junto.</p></div>
       <button class="ico" id="sy-x" title="Fechar (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
     <div id="sy-fora">
       <button class="btn primary" id="sy-criar">Criar sala com a configuração atual</button>
@@ -278,6 +266,9 @@ textarea:focus{outline:none;border-color:var(--blue)}
       <div class="sy-linha"><input id="sy-link" readonly><button class="btn sm" id="sy-copiar">Copiar</button></div>
       <p class="dica">Sem copiar o link: gere um PIN e digite no outro navegador (vale 5 minutos).</p>
       <div class="sy-linha"><button class="btn" id="sy-gerar">Gerar PIN</button><code id="sy-pinv" class="hidden"></code></div>
+      <p class="dica">Alguém salvou por engano? Veja as versões anteriores da sala e restaure uma (ela vai para todas as TVs).</p>
+      <div class="sy-linha"><button class="btn" id="sy-versoes">Versões anteriores</button></div>
+      <ul id="sy-lista" class="sy-lista hidden"></ul>
       <div class="box-f"><button class="btn ghost sm" id="sy-sair">Sair da sala</button></div>
     </div>
   </div>
@@ -306,6 +297,10 @@ const ICO = {
   play: '<svg viewBox="0 0 24 24" fill="currentColor" width="28" height="28" style="color:#ffffffaa"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>',
 };
 let cfg = padrao();
+// proxies de dashboards configurados no servidor (PROXY_N_* no .env): links desses sistemas abrem pela porta do proxy
+let PROXIES = [], SALAS_EM_DISCO = false;
+const infoServidor = api("api/info", {cache: "no-store"}).then(i => { PROXIES = i.proxies || []; SALAS_EM_DISCO = !!i.salasEmDisco; }).catch(() => {});
+const final = u => paraEmbed(viaProxy(u, PROXIES, location));
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const temLinks = c => c.quadrants.slice(0, c.layout).some(q => q.links.some(l => urlOk(l.url)));
 const bytes = n => n < 2 ** 20 ? (n / 1024).toFixed(0) + " KB" : n < 2 ** 30 ? (n / 2 ** 20).toFixed(1) + " MB" : (n / 2 ** 30).toFixed(2) + " GB";
@@ -595,12 +590,12 @@ function preencher(slot, l) {
     // O referrer vai so a origem: o YouTube recusa o embed sem ele (erro 153)
     const f = document.createElement("iframe");
     f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write; local-network-access; local-network"; f.allowFullscreen = true;
-    f.referrerPolicy = "strict-origin-when-cross-origin"; f.src = paraEmbed(l.url);
+    f.referrerPolicy = "strict-origin-when-cross-origin"; f.src = final(l.url);
     const mold = document.createElement("div"); mold.className = "moldura"; mold.appendChild(f);
     slot.replaceChildren(mold);
     // link http numa pagina https: o navegador so mostra se "Conteudo nao seguro" estiver permitido para este site.
     // O aviso fica atras do iframe transparente: some sozinho quando a pagina carrega, aparece se for bloqueada.
-    if (location.protocol === "https:" && /^http:/i.test(l.url)) {
+    if (location.protocol === "https:" && /^http:/i.test(final(l.url))) {
       mold.classList.add("misto");
       slot.insertAdjacentHTML("afterbegin", `<div class="ph">${ICO.vazio}<span>Link http bloqueado numa página https</span>
         <small>No Chrome: cadeado ao lado do endereço → Configurações do site → Conteúdo não seguro e Acesso à rede local → Permitir, e recarregue. Ou abra o painel pelo endereço http da rede.</small></div>`);
@@ -642,7 +637,7 @@ function criarArea(cell, links) {
   };
   cell.querySelector(".bar").addEventListener("click", e => {
     const b = e.target.closest("[data-acao]"); if (!b) return;
-    if (b.dataset.acao === "abrir") return window.open(endereco(links[i].url), "_blank", "noopener");
+    if (b.dataset.acao === "abrir") return window.open(tipoMidia(links[i].url) === "pagina" ? final(links[i].url) : endereco(links[i].url), "_blank", "noopener");
     esvaziar(atual); preencher(atual, links[i]);  // recria a pagina/imagem/video do item atual (o tempo segue contando)
   });
   // tira o foco do painel desta area: a rotacao volta e a camada que vigia o mouse retorna
@@ -796,18 +791,6 @@ $("#b-tema").onclick = () => {
 };
 aplicarTema(); aplicarIdioma();
 
-// "Me pague um cafe": o link de pagamento vem do servidor (CAFE_URL no .env); sem ele o botao nao aparece
-// Com chave Pix, o botao abre uma janela com as duas formas (link + Pix copia a chave); so com o link, vai direto.
-api("api/info", {cache: "no-store"}).then(i => {
-  if (!i.cafe && !i.pix) return;
-  const b = $("#b-cafe"); b.classList.remove("hidden");
-  if (i.cafe) { b.href = $("#cf-link").href = i.cafe; $("#cf-link").classList.remove("hidden"); }
-  if (!i.pix) return;
-  $("#cf-chave").textContent = i.pix; $("#cf-pix").classList.remove("hidden"); $("#cf-dica").classList.remove("hidden");
-  b.addEventListener("click", e => { e.preventDefault(); abrirModal("#cafe"); });
-  $("#cf-copiar").onclick = async () => { try { await navigator.clipboard.writeText(i.pix); toast("Chave Pix copiada"); } catch { getSelection().selectAllChildren($("#cf-chave")); toast("Selecionado: use Ctrl+C"); } };
-}).catch(() => {});
-$("#cf-x").onclick = fecharModais;
 
 /* ---------- sala de sincronizacao (opcional): sem sala, nada disto roda ----------
    Fluxo:
@@ -891,6 +874,30 @@ $("#sy-gerar").onclick = async () => {
   } catch (e) { toast("Não gerou o PIN: " + e.message, "err"); }
   finally { b.disabled = false; }
 };
+// versoes anteriores: o servidor devolve os blobs cifrados; aqui decifra, resume e restaura (salvar = vai para todas as TVs)
+$("#sy-versoes").onclick = async () => {
+  const ul = $("#sy-lista"), [id, k] = partesSala();
+  try {
+    const {versoes} = await api(`api/sala/${id}/versoes`, {cache: "no-store"});
+    const itens = [];
+    for (const v of versoes) {
+      try {
+        const c = normalizar(await decifrar(k, v.blob));
+        const n = c.quadrants.slice(0, c.layout).reduce((t, q) => t + q.links.length, 0);
+        itens.push({v, c, txt: `${new Date(v.t).toLocaleString()} — ${c.layout} ${c.layout === 1 ? "área" : "áreas"}, ${n} ${n === 1 ? "link" : "links"}`});
+      } catch {}
+    }
+    ul.innerHTML = itens.length ? itens.map((x, i) => `<li><span>${esc(x.txt)}</span>${x.v.atual ? "<small>atual</small>" : `<button class="btn sm" data-i="${i}">Restaurar</button>`}</li>`).join("")
+                                : `<li><span>Sem versões guardadas${SALAS_EM_DISCO ? "" : " (o servidor está sem pasta de dados: só a versão atual, em memória)"}.</span></li>`;
+    ul.classList.remove("hidden");
+    ul.onclick = async e => {
+      const b = e.target.closest("button[data-i]"); if (!b) return;
+      cfg = normalizar({...itens[b.dataset.i].c, mode: cfg.mode});
+      try { await salvar(cfg.mode); toast("Versão restaurada e enviada às TVs da sala"); fecharModais(); telaConfig(); }
+      catch (er) { toast("Não restaurou: " + er.message, "err"); }
+    };
+  } catch (e) { toast("Não leu as versões: " + e.message, "err"); }
+};
 $("#sy-sair").onclick = () => {
   sala = null; try { localStorage.removeItem(CHAVE_SALA); } catch {}
   $("#sy-pinv").classList.add("hidden"); ouvirSala(); toast("Saiu da sala: a configuração continua neste navegador");
@@ -905,7 +912,7 @@ if (/\/tv\/?$/.test(location.pathname) && SALA.test(location.hash.slice(1))) {
 (async () => {
   try { const g = localStorage.getItem(CHAVE); if (g) cfg = normalizar(JSON.parse(g)); }
   catch (e) { toast("Não leu a configuração guardada (" + e.message + "): usando uma vazia", "err"); }
-  try { await Promise.race([lerBiblioteca(), new Promise(ok => setTimeout(ok, 3000))]); } catch {}  // nunca deixa a tela em branco esperando  // sem IndexedDB (janela anonima de alguns navegadores): so os links funcionam
+  try { await Promise.race([Promise.all([lerBiblioteca(), infoServidor]), new Promise(ok => setTimeout(ok, 3000))]); } catch {}  // nunca deixa a tela em branco esperando  // sem IndexedDB (janela anonima de alguns navegadores): so os links funcionam
   if (cfg.mode === "display" && temLinks(cfg)) telaExibicao(); else telaConfig();
   ouvirSala();
 })();

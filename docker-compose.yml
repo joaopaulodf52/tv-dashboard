@@ -1,12 +1,17 @@
 services:
   painel-rotativo:
-    image: ghcr.io/sidneycavalcanti/rotativo-move:latest   # publicada pelo GitHub Actions a cada push na main
-    build: .                                                # sem acesso ao registry: "docker compose up -d --build" constroi aqui
+    image: ghcr.io/joaopaulodf52/tv-dashboard:latest   # publicada pelo GitHub Actions a cada push na main
+    build: .                                            # sem acesso ao registry: "docker compose up -d --build" constroi aqui
     container_name: painel-rotativo
     restart: unless-stopped
     ports:
       - "${PORTA:-8080}:3000"
-    environment:
-      - CAFE_URL=${CAFE_URL:-}  # link do botao "Me pague um cafe" (vazio = sem botao)
-      - PIX_CHAVE=${PIX_CHAVE:-}  # chave Pix mostrada na janela do cafe (vazio = sem Pix)
-    mem_limit: 64m   # so entrega a pagina: configuracao e midia ficam no navegador de cada pessoa
+      # proxy de dashboards: uma porta por sistema (mesma porta dentro e fora); ver PROXY_N_* no .env
+      - "${PROXY_1_PORTA:-3001}:${PROXY_1_PORTA:-3001}"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./dados:/dados   # salas de sincronizacao (cifradas) e versoes anteriores; sobrevive a atualizacao
+      # - ./certs/ca.pem:/certs/ca.pem:ro   # CA extra para o https do destino (ex.: cadeia ICP-Brasil/interna)
+    mem_limit: 128m

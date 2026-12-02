@@ -4,7 +4,7 @@ var EN = {
   "Painel Rotativo": "Rotating Panel",
   "Telas de NOC com links, imagens e vídeos que se revezam": "NOC screens with links, images and videos taking turns",
   "Mídia": "Media", "Importar / Exportar": "Import / Export", "Salvar": "Save", "Iniciar exibição": "Start display",
-  "Me pague um café": "Buy me a coffee", "Idioma: English": "Language: Português", "Tema claro": "Light theme", "Tema escuro": "Dark theme",
+  "Idioma: English": "Language: Português", "Tema claro": "Light theme", "Tema escuro": "Dark theme",
   "Layout da tela": "Screen layout", "Enquadramento": "Framing", "Conteúdo de cada área": "Content of each area",
   "Cada área se comporta como uma tela de": "Each area behaves like a screen of",
   "A página é desenhada nesse tamanho e reduzida para caber na área: o dashboard aparece inteiro, como em tela cheia, em vez de se espremer e cortar.":
@@ -62,14 +62,11 @@ var EN = {
   "Na exibição, arraste as divisórias entre as áreas para aumentar ou diminuir cada uma (duplo clique volta ao padrão).":
     "On display, drag the dividers between areas to make each one bigger or smaller (double-click restores the default).",
   "Arraste para mudar o tamanho": "Drag to resize", "Atualizar esta área": "Reload this area", "Abrir em nova aba (para fazer login)": "Open in a new tab (to log in)",
-  "☕ Me pague um café": "☕ Buy me a coffee", "Gostou do painel? Qualquer valor ajuda a manter o projeto.": "Like the panel? Any amount helps keep the project going.",
-  "Cartão, Apple Pay ou Google Pay": "Card, Apple Pay or Google Pay", "Copiar chave": "Copy key", "Chave Pix copiada": "Pix key copied",
-  "No app do banco: Pix → Pagar com chave → cole a chave.": "In your bank app: Pix → Pay with key → paste the key.",
   "Como usar o painel": "How to use the panel", "📖 Primeira vez? O": "📖 First time? The", "manual": "manual",
   "explica o passo a passo, o login nos dashboards e os problemas comuns.": "explains the step by step, logging in to dashboards and common problems.",
   "Sincronizar": "Sync", "Em sala": "In room", "Sincronizar com outras TVs": "Sync with other TVs", "Sincronizar TVs": "Sync TVs",
-  "Navegadores na mesma sala recebem cada alteração na hora. A configuração é cifrada neste navegador antes de sair: o servidor só repassa dados embaralhados, sem a chave, e não grava nada em disco. Imagens e vídeos enviados não vão junto.":
-    "Browsers in the same room get every change right away. Settings are encrypted in this browser before leaving: the server only relays scrambled data, without the key, and writes nothing to disk. Uploaded images and videos are not included.",
+  "Navegadores na mesma sala recebem cada alteração na hora. A configuração é cifrada neste navegador antes de sair: o servidor só repassa dados embaralhados, sem a chave. A sala fica guardada (cifrada) no servidor com as últimas versões, para sobreviver a reinícios e permitir desfazer. Imagens e vídeos enviados não vão junto.":
+    "Browsers in the same room get every change right away. Settings are encrypted in this browser before leaving: the server only relays scrambled data, without the key. The room is stored (encrypted) on the server with its latest versions, so it survives restarts and can be undone. Uploaded images and videos are not included.",
   "Criar sala com a configuração atual": "Create room with the current settings",
   "Ou entre numa sala que já existe com o PIN gerado no outro navegador:": "Or join an existing room with the PIN generated in the other browser:",
   "PIN de 6 dígitos": "6-digit PIN", "Entrar na sala": "Join room",
@@ -82,5 +79,9 @@ var EN = {
   "○ Reconectando à sala…": "○ Reconnecting to the room…", "Configuração atualizada pela sala": "Settings updated by the room",
   "Saiu da sala: a configuração continua neste navegador": "Left the room: the settings stay in this browser",
   "Digite os 6 dígitos do PIN": "Type the 6 PIN digits", "Não entrou: {}": "Did not join: {}", "Não gerou o PIN: {}": "Did not generate the PIN: {}",
+  "Alguém salvou por engano? Veja as versões anteriores da sala e restaure uma (ela vai para todas as TVs).": "Saved something by mistake? See the room's previous versions and restore one (it goes to every TV).",
+  "Versões anteriores": "Previous versions", "Restaurar": "Restore", "atual": "current",
+  "Versão restaurada e enviada às TVs da sala": "Version restored and sent to the room's TVs", "Não restaurou: {}": "Did not restore: {}",
+  "Não leu as versões: {}": "Could not read the versions: {}",
   "Não sincronizou: {}": "Did not sync: {}", "Chegou uma configuração que não abre com a chave desta sala": "Received settings that do not open with this room's key",
 };

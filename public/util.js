@@ -36,6 +36,19 @@
     return `https://www.youtube.com/embed/${id}?` + p;
   }
 
+  // Proxy de dashboards: um link do sistema configurado (ex.: https://grafana2.../d/abc?kiosk) passa a abrir
+  // pela porta do proxy no mesmo servidor do painel, mantendo caminho, busca e #. Outros links nao mudam.
+  // proxies: [{destino: "https://host", porta: 3001, publico: "https://host-tv" | null}] (de /api/info)
+  function viaProxy(url, proxies, loc) {
+    if (!proxies || !proxies.length) return url;
+    let u;
+    try { u = new URL(url); } catch { return url; }
+    const p = proxies.find(x => x.destino === u.origin);
+    if (!p) return url;
+    const base = p.publico || `${loc.protocol}//${loc.hostname}:${p.porta}`;
+    return base + u.pathname + u.search + u.hash;
+  }
+
   // Tempo de exibicao: "90", "90s", "5m", "5 min", "2h", "1h30m", "1:30" (m:ss), "1:02:03" -> segundos (null se invalido)
   function lerTempo(txt) {
     const t = String(txt ?? "").trim().toLowerCase().replace(",", ".");
@@ -273,7 +286,7 @@
     return {id: b64(b.slice(0, 16)), chave: b64(b.slice(16))};
   }
 
-  const api = {SALA, novaSala, cifrar, decifrar, novoPin, chavesDoPin, normalizar, padrao, nomeMidia, traduzir, proximoZoom, paraEmbed, lerTempo, mostrarTempo, urlOk, tipoMidia, encaixe, paraYaml, lerYaml, lerConfigTexto};
+  const api = {viaProxy, SALA, novaSala, cifrar, decifrar, novoPin, chavesDoPin, normalizar, padrao, nomeMidia, traduzir, proximoZoom, paraEmbed, lerTempo, mostrarTempo, urlOk, tipoMidia, encaixe, paraYaml, lerYaml, lerConfigTexto};
   if (typeof module !== "undefined") module.exports = api;
   else Object.assign(raiz, api);
 })(this);

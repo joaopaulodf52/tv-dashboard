@@ -4,13 +4,28 @@ const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
 
-const PORT = 39000 + Math.floor(Math.random() * 1000);
-const srv = spawn(process.execPath, [path.join(__dirname, "server.js")], {env: {...process.env, PORT}, stdio: "inherit"});
+const http = require("http");
+const os = require("os");
+const PORT = 39000 + Math.floor(Math.random() * 1000), ALVO = PORT + 1000, PPORTA = PORT + 2000;
+const DADOS = fs.mkdtempSync(path.join(os.tmpdir(), "painel-"));
+// "sistema" de mentira atras do proxy: bloqueia iframe, manda cookie Secure/Domain e redireciona para o proprio endereco
+const alvo = http.createServer((req, res) => {
+  if (req.url === "/redir") { res.writeHead(302, {Location: `http://127.0.0.1:${ALVO}/login?x=1`}); return res.end(); }
+  res.writeHead(200, {"Content-Type": "application/json", "X-Frame-Options": "DENY",
+    "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'",
+    "Set-Cookie": [`sessao=abc; Path=/; Domain=127.0.0.1; HttpOnly; Secure; SameSite=None`]});
+  res.end(JSON.stringify({host: req.headers.host, origin: req.headers.origin || null, auth: req.headers.authorization || null,
+                          cookie: req.headers.cookie || null, url: req.url}));
+}).listen(ALVO);
+const ENV = {...process.env, PORT, DADOS_DIR: DADOS, PROXY_1_DESTINO: `http://127.0.0.1:${ALVO}`, PROXY_1_PORTA: PPORTA,
+             PROXY_1_TOKEN: "segredo-do-servidor", PROXY_PERMITIR: "127.0.0.0/8,::1/128"};
+let srv = spawn(process.execPath, [path.join(__dirname, "server.js")], {env: ENV, stdio: "inherit"});
 const url = p => `http://127.0.0.1:${PORT}${p}`;
+const esperar = async () => { for (let i = 0; i < 50; i++) { try { await fetch(url("/health")); return; } catch { await new Promise(r => setTimeout(r, 100)); } } };
 const U = require("./public/util.js");
 
 (async () => {
-  for (let i = 0; i < 50; i++) { try { await fetch(url("/health")); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
+  await esperar();
 
   // o servidor nao guarda nada de ninguem: sem API de configuracao nem de midia
   for (const [m, p] of [["GET", "/api/config"], ["POST", "/api/config"], ["GET", "/api/midia"], ["POST", "/api/midia?nome=a.png"]])
@@ -108,7 +123,35 @@ quadrants:
   assert.strictEqual(traduzir("Outra coisa", D), "Outra coisa");
   const EN = require("vm").runInNewContext(fs.readFileSync(path.join(__dirname, "public/en.js"), "utf8") + ";EN");
   assert.strictEqual(traduzir("Vídeo · 12 MB", EN), "Video · 12 MB");
-  assert.deepStrictEqual(await (await fetch(url("/api/info"))).json(), {cafe: "", pix: ""});  // sem CAFE_URL/PIX_CHAVE: sem botao
+  // /api/info: proxies configurados (sem o token) e se as salas vao para o disco
+  const info = await (await fetch(url("/api/info"))).json();
+  assert.deepStrictEqual(info, {proxies: [{destino: `http://127.0.0.1:${ALVO}`, porta: PPORTA, publico: null, login: "token"}], salasEmDisco: true});
+  assert.ok(!JSON.stringify(info).includes("segredo"));   // token nunca vai ao navegador
+
+  // ---------- proxy de dashboards ----------
+  const P = [{destino: "https://grafana2.exemplo.gov.br", porta: 3001, publico: null}];
+  assert.strictEqual(U.viaProxy("https://grafana2.exemplo.gov.br/d/abc/noc?kiosk&var-h=a#p", P, {protocol: "http:", hostname: "10.0.0.9"}),
+                     "http://10.0.0.9:3001/d/abc/noc?kiosk&var-h=a#p");
+  assert.strictEqual(U.viaProxy("https://grafana2.exemplo.gov.br/d/x", [{...P[0], publico: "https://tv.exemplo"}], {protocol: "https:", hostname: "p"}),
+                     "https://tv.exemplo/d/x");
+  assert.strictEqual(U.viaProxy("http://zabbix.local/x", P, {protocol: "http:", hostname: "h"}), "http://zabbix.local/x");  // outro sistema: igual
+  assert.strictEqual(U.viaProxy("midia/a.png", P, {protocol: "http:", hostname: "h"}), "midia/a.png");
+  const PX = `http://127.0.0.1:${PPORTA}`;
+  const r1 = await fetch(PX + "/api/dash?a=1", {headers: {Origin: PX, Cookie: "do=navegador"}});
+  const e1 = await r1.json();
+  assert.strictEqual(r1.headers.get("x-frame-options"), null);                         // libera o iframe
+  assert.strictEqual(r1.headers.get("content-security-policy"), "default-src 'self'"); // so o frame-ancestors sai
+  assert.strictEqual(e1.host, `127.0.0.1:${ALVO}`); assert.strictEqual(e1.origin, `http://127.0.0.1:${ALVO}`);  // destino ve a si mesmo (CSRF)
+  assert.strictEqual(e1.auth, "Bearer segredo-do-servidor"); assert.strictEqual(e1.cookie, null);  // token no lugar da sessao
+  assert.strictEqual(e1.url, "/api/dash?a=1");
+  assert.strictEqual(r1.headers.get("set-cookie"), "sessao=abc; Path=/; HttpOnly; SameSite=Lax");  // http: sem Domain/Secure
+  const r2 = await fetch(PX + "/redir", {redirect: "manual"});
+  assert.strictEqual(r2.headers.get("location"), `${PX}/login?x=1`);                    // redireciona para o proxy, nao para o destino
+  const PROX = require("./proxy");
+  const redes = ["10.0.0.0/8", "192.168.0.0/16", "::1/128"].map(PROX.cidr);
+  assert.ok(PROX.permitido("10.20.30.40", redes) && PROX.permitido("::ffff:192.168.1.5", redes) && PROX.permitido("::1", redes));
+  assert.ok(!PROX.permitido("8.8.8.8", redes) && !PROX.permitido("172.16.0.1", redes) && !PROX.permitido("lixo", redes));
+  assert.strictEqual(PROX.cookie("s=1; Secure; SameSite=None", true), "s=1; Secure; SameSite=None");  // https: fica como veio
 
   // ---------- sala de sincronizacao: cifra no navegador, servidor so repassa ----------
   const sala = U.novaSala(), [sid, chave] = sala.split(".");
@@ -145,4 +188,19 @@ quadrants:
   assert.match(await (await fetch(url("/tv"))).text(), /Painel Rotativo/);  // link da TV abre o painel
 
   console.log("test ok");
-})().catch(e => { console.error(e); process.exitCode = 1; }).finally(() => srv.kill());
+  // ---------- salas em disco e versoes: sobrevivem ao reinicio ----------
+  const sala2 = U.novaSala(), [sid2, k2] = sala2.split(".");
+  const v1 = await U.cifrar(k2, {layout: 1}), v2 = await U.cifrar(k2, {layout: 2}), v3 = await U.cifrar(k2, {layout: 3});
+  for (const b of [v1, v2, v3]) assert.strictEqual((await fetch(url(`/api/sala/${sid2}`), {method: "PUT", body: b})).status, 200);
+  assert.ok(fs.existsSync(path.join(DADOS, "salas", sid2 + ".json")));
+  assert.ok(!fs.readFileSync(path.join(DADOS, "salas", sid2 + ".json"), "utf8").includes("layout"));  // so cifrado no disco
+  srv.kill(); await new Promise(r => srv.once("exit", r));
+  srv = spawn(process.execPath, [path.join(__dirname, "server.js")], {env: ENV, stdio: "inherit"}); await esperar();
+  const ev3 = await fetch(url(`/api/sala/${sid2}`)), l3 = ev3.body.getReader();
+  assert.strictEqual(dec.decode((await l3.read()).value), `data: ${v3}\n\n`); l3.cancel();  // estado atual voltou do disco
+  const {versoes} = await (await fetch(url(`/api/sala/${sid2}/versoes`))).json();
+  assert.deepStrictEqual(versoes.map(v => v.blob), [v3, v2, v1]); assert.strictEqual(versoes[0].atual, true);
+  assert.deepStrictEqual(await U.decifrar(k2, versoes[2].blob), {layout: 1});      // o navegador restaura a mais antiga
+  assert.strictEqual((await fetch(url(`/api/pin/${sid2}/versoes`))).status, 404);
+  console.log("ok: todos os testes passaram");
+})().catch(e => { console.error(e); process.exitCode = 1; }).finally(() => { srv.kill(); alvo.close(); fs.rmSync(DADOS, {recursive: true, force: true}); });
