@@ -24,6 +24,10 @@ const grafana = http.createServer((req, res) => {
   const u = new URL(req.url, "http://x"), auth = req.headers.authorization || null;
   if (u.pathname === "/api/health") { res.writeHead(200, {"Content-Type": "application/json"}); return res.end('{"database":"ok"}'); }
   if (u.pathname === "/d/noc2/ir-root-url") { res.writeHead(302, {Location: "https://grafana.exemplo.gov.br/d/noc1?kiosk"}); return res.end(); }   // root_url do Grafana
+  if (/text\/html/.test(req.headers.accept || "")) {   // pagina: HTML (o proxy pede sem compressao para injetar o CSS)
+    res.writeHead(200, {"Content-Type": "text/html; charset=utf-8", "X-Frame-Options": "deny"});
+    return res.end(`<html><head><title>g</title></head><body data-ae="${req.headers["accept-encoding"] || ""}">${u.pathname}${u.search}</body></html>`);
+  }
   if (u.pathname.startsWith("/public/build/")) { estaticos++; res.writeHead(200, {"Content-Type": "text/javascript", "Cache-Control": "public, max-age=31536000"}); return res.end("/*js*/"); }
   res.writeHead(200, {"Content-Type": "application/json", "X-Frame-Options": "deny"});
   res.end(JSON.stringify({caminho: u.pathname, busca: u.search, auth}));
@@ -244,7 +248,14 @@ quadrants:
   assert.strictEqual((await G("/api/datasources/uid/zbx01", {method: "DELETE"})).status, 403);
   assert.strictEqual((await G("/api/datasources", {method: "POST", body: "{}"})).status, 403);
   const kio = await G("/d/noc1/noc?orgId=1", {headers: {Accept: "text/html"}});  // TV: kiosk sozinho
-  assert.strictEqual(kio.status, 302); assert.strictEqual(kio.headers.get("location"), "/d/noc1/noc?orgId=1&kiosk");
+  assert.strictEqual(kio.status, 302);
+  assert.strictEqual(kio.headers.get("location"), "/d/noc1/noc?orgId=1&kiosk&_dash.hideTimePicker&_dash.hideVariables&_dash.hideLinks");
+  const parcial = await G("/d/noc1/noc?var-x=a%2Fb&kiosk", {headers: {Accept: "text/html"}});   // so o que falta, sem recodificar o resto
+  assert.strictEqual(parcial.headers.get("location"), "/d/noc1/noc?var-x=a%2Fb&kiosk&_dash.hideTimePicker&_dash.hideVariables&_dash.hideLinks");
+  const tv = await G("/d/noc1/noc?kiosk&_dash.hideTimePicker&_dash.hideVariables&_dash.hideLinks", {headers: {Accept: "text/html", "Accept-Encoding": "gzip, br"}});
+  const html = await tv.text();
+  assert.strictEqual(tv.status, 200); assert.match(html, /<style id="gti-uit-tv">[^<]*public-dashboard-footer[^<]*<\/style><\/head>/);   // logo escondido
+  assert.match(html, /data-ae="identity"/); assert.strictEqual(tv.headers.get("x-frame-options"), null);
   const raiz = await G("/", {headers: {Accept: "text/html"}});                   // raiz: primeiro dashboard liberado
   assert.strictEqual(raiz.headers.get("location"), "/d/noc1?kiosk");
   const st1 = await G("/public/build/app.123.js"), st2 = await G("/public/build/app.123.js");
@@ -260,7 +271,7 @@ quadrants:
   const rr = await G("/d/noc2/ir-root-url");   // Grafana com root_url publico redireciona para ele: volta para o proxy
   assert.strictEqual(rr.headers.get("location"), "http://grafana-tv.teste/d/noc1?kiosk");
   // Grafana fora do ar: TV recebe pagina que tenta de novo sozinha; API recebe JSON
-  const off = await pedir("grafana-off.teste", "/d/noc1?kiosk", {headers: {Accept: "text/html"}});
+  const off = await pedir("grafana-off.teste", "/d/noc1?kiosk&_dash.hideTimePicker&_dash.hideVariables&_dash.hideLinks", {headers: {Accept: "text/html"}});
   assert.strictEqual(off.status, 503); assert.strictEqual(off.headers.get("retry-after"), "30"); assert.match(await off.text(), /http-equiv="refresh" content="30"/);
   const offApi = await pedir("grafana-off.teste", "/api/ds/query", {method: "POST", body: "{}"});
   assert.strictEqual(offApi.status, 502); assert.ok((await offApi.json()).erro);
@@ -275,6 +286,12 @@ quadrants:
   const ambos = [{destino: "http://10.10.0.25:3000", enderecos: ["https://grafana2.exemplo.gov.br"], host: "grafana-tv.exemplo.gov.br", porta: 3001}];
   assert.strictEqual(U.viaProxy("https://grafana2.exemplo.gov.br/d/x", ambos, {protocol: "http:", hostname: "172.20.0.23"}), "http://172.20.0.23:3001/d/x");   // painel pelo IP: porta
   assert.strictEqual(U.viaProxy("https://grafana2.exemplo.gov.br/d/x", ambos, {protocol: "https:", hostname: "painel.exemplo.gov.br"}), "https://grafana-tv.exemplo.gov.br/d/x");  // pelo nome: host
+
+  // link colado com dois "?" (ex.: "...&refresh=auto?kiosk"): o segundo vira "&"
+  assert.strictEqual(U.normalizar({quadrants: [{links: [{url: "https://g.exemplo/d/x?orgId=1&refresh=auto?kiosk"}]}]}).quadrants[0].links[0].url,
+                     "https://g.exemplo/d/x?orgId=1&refresh=auto&kiosk");
+  const PX2 = require("./proxy").lerConfig({PROXY_1_DESTINO: "http://g.interno:3000", PROXY_1_TIPO: "grafana", PROXY_1_AUTOFIT: "1", PROXY_1_OCULTAR: "nada"});
+  assert.deepStrictEqual([PX2.sites[0].autofit, PX2.sites[0].ocultar, PX2.sites[0].semLogo], [true, [], true]);
 
   // ---------- salas em disco e versoes: sobrevivem ao reinicio ----------
   const sala2 = U.novaSala(), [sid2, k2] = sala2.split(".");

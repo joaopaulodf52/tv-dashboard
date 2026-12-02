@@ -214,7 +214,8 @@
     const quadrants = [0, 1, 2, 3].map(i => ({
       links: (Array.isArray(qs[i] && qs[i].links) ? qs[i].links : []).slice(0, 100).map(l => ({
         title: String((l && l.title) || "").slice(0, 120),
-        url: String((l && l.url) || "").trim().slice(0, 2000),
+        // um segundo "?" no link (erro comum ao colar parametros) vira "&": senao o parametro vira parte do anterior
+        url: String((l && l.url) || "").trim().slice(0, 2000).replace(/^([^?#]*\?[^#]*?)\?/, "$1&").replace(/^([^?#]*\?[^#]*?)\?/, "$1&"),
         duration: Math.min(86400, Math.max(5, Math.round(Number(l && l.duration) || 15))),
         zoom: Math.min(400, Math.max(25, Math.round(Number(l && l.zoom) || 100))),
       })),
