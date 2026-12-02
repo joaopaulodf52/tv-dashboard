@@ -1,0 +1,105 @@
+# Painel de TV (tv-dashboard) + Grafana com cotacoes da B3. Acesso so pelo NPM (rede externa "proxy"):
+#   dashboard.studypro.com.br -> painel:3000      grafana.studypro.com.br -> grafana:3000
+x-log: &log
+  driver: json-file
+  options: {max-size: "10m", max-file: "3"}
+
+services:
+  painel:
+    build: ..
+    image: tv-dashboard:local
+    container_name: tv-painel
+    restart: unless-stopped
+    environment:
+      DADOS_DIR: /dados
+    volumes:
+      - ./painel-dados:/dados          # salas de sincronizacao (cifradas) e versoes
+    networks: [proxy]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: 128m
+    logging: *log
+
+  grafana:
+    image: grafana/grafana:12.4.15
+    container_name: tv-grafana
+    restart: unless-stopped
+    environment:
+      GF_SERVER_ROOT_URL: https://grafana.studypro.com.br/
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_SENHA:?defina no .env}
+      GF_SECURITY_ALLOW_EMBEDDING: "true"        # o painel de TV mostra o Grafana em iframe
+      GF_SECURITY_COOKIE_SECURE: "true"
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_AUTH_ANONYMOUS_ENABLED: "true"          # TVs veem os dashboards sem login (dados publicos de mercado)
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_ANONYMOUS_HIDE_VERSION: "true"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/b3.json
+      GF_PLUGINS_PREINSTALL: volkovlabs-echarts-panel@7.3.0,marcusolsson-dynamictext-panel@6.3.1
+      GF_DATE_FORMATS_DEFAULT_TIMEZONE: America/Sao_Paulo
+      DB_LEITOR_SENHA: ${DB_LEITOR_SENHA:?defina no .env}
+    volumes:
+      - grafana-dados:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on: [db]
+    networks: [proxy, mercado]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    logging: *log
+
+  db:
+    image: postgres:16.6-alpine
+    container_name: tv-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: mercado
+      POSTGRES_USER: coletor
+      POSTGRES_PASSWORD: ${DB_SENHA:?defina no .env}
+      DB_LEITOR_SENHA: ${DB_LEITOR_SENHA}
+    volumes:
+      - db-dados:/var/lib/postgresql/data
+      - ./db/init.sh:/docker-entrypoint-initdb.d/01-init.sh:ro
+      - ./db/02-views.sql:/docker-entrypoint-initdb.d/02-views.sql:ro
+    networks: [mercado]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "coletor", "-d", "mercado"]
+      interval: 10s
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    logging: *log
+
+  coletor:
+    build: ./coletor
+    image: tv-coletor:local
+    container_name: tv-coletor
+    restart: unless-stopped
+    environment:
+      DB_DSN: host=db dbname=mercado user=coletor password=${DB_SENHA}
+    depends_on:
+      db: {condition: service_healthy}
+    networks: [mercado]                         # sai para brapi.dev e B3 (default bridge com internet via mercado)
+    healthcheck:   # "unhealthy" se a cotacao parou de atualizar ha mais de 3 h (o coletor roda de hora em hora fora do pregao)
+      test: ["CMD", "python", "-c", "import os,sys,psycopg; c=psycopg.connect(os.environ['DB_DSN'], connect_timeout=5); r=c.execute(\"select extract(epoch from now()-max(ultima)) from coleta where fonte='brapi'\").fetchone()[0]; sys.exit(0 if r is not None and r < 10800 else 1)"]
+      interval: 5m
+      timeout: 20s
+      start_period: 2m
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: 384m
+    logging: *log
+
+volumes:
+  grafana-dados:
+  db-dados:
+
+networks:
+  proxy:
+    external: true
+  mercado: {}

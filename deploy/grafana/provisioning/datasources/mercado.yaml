@@ -1,0 +1,17 @@
+apiVersion: 1
+datasources:
+  - name: Mercado B3
+    uid: mercado
+    type: grafana-postgresql-datasource
+    url: db:5432
+    user: leitor
+    isDefault: true
+    editable: false
+    jsonData:
+      database: mercado
+      sslmode: disable
+      postgresVersion: 1600
+      timescaledb: false
+      maxOpenConns: 5
+    secureJsonData:
+      password: $DB_LEITOR_SENHA

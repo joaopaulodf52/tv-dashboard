@@ -1,12 +1,16 @@
-# Painel Rotativo
+# GTI-UIT · Painéis de monitoramento
 
-Tela de NOC para TVs e monitores. A tela é dividida em até 4 áreas, e cada área reveza sozinha entre links cadastrados (Zabbix, Grafana, GLPI...). Cada link tem o seu próprio tempo de exibição.
+Tela de NOC para TVs e monitores da Codevasf. A tela é dividida em até 4 áreas, e cada área reveza sozinha entre links cadastrados (Zabbix, Grafana, GLPI...). Cada link tem o seu próprio tempo de exibição.
 
 - **Sem dependências:** o servidor usa só o módulo `http` do Node, e o front-end é um único `public/index.html`.
 - **Privado por navegador:** links, configuração (`localStorage`) e imagens/vídeos (IndexedDB) ficam só no navegador de quem cadastrou. O servidor só entrega a página e não guarda nada: outra pessoa, ou outro navegador, abre o painel vazio. Uma instância pública pode ser usada por várias pessoas sem que uma veja os dados da outra.
-- **Sincronizar TVs (opcional):** várias TVs ou navegadores numa mesma sala recebem cada alteração na hora. A configuração é cifrada no navegador antes de sair, e o servidor só repassa dados embaralhados, sem a chave (zero-knowledge). Veja [Sincronizar TVs](#sincronizar-tvs-salas).
+- **Sincronizar TVs (opcional):** várias TVs ou navegadores numa mesma sala recebem cada alteração na hora. A configuração é cifrada no navegador antes de sair, e o servidor só guarda e repassa dados embaralhados, sem a chave (zero-knowledge). A sala fica em disco (`/dados`) com as últimas 20 versões: sobrevive a reinício e atualização, e uma alteração errada pode ser desfeita. Veja [Sincronizar TVs](#sincronizar-tvs-salas).
+- **Proxy de dashboards (opcional):** sistemas que não abrem dentro do painel (Grafana, Zabbix...) ou que perdem o login no iframe passam por uma porta do próprio painel, que libera o iframe e pode até dispensar o login da TV. Veja [Proxy de dashboards](#proxy-de-dashboards).
 - **Levar para a TV:** use **Importar / Exportar** (arquivo YAML ou JSON). Imagens e vídeos não vão no arquivo: envie de novo no navegador da TV.
 - **Retomada automática:** se a última tela foi a de exibição, ao reabrir naquele navegador os links já estão rodando.
+- **Feito para ficar ligado:** veja [Confiabilidade na TV](#confiabilidade-na-tv) (atualização sozinha a cada deploy, tela sempre acesa, recuperação de queda de rede, abre mesmo com o servidor fora).
+- **Mídia fixa:** o logo da Codevasf já vem na biblioteca de mídia, em todo navegador, e não pode ser apagado.
+- **Stack completa (`deploy/`):** painel + Grafana com o dashboard "Monitor B3" (ações e FIIs) + coletor de cotações. Veja [`deploy/README.md`](deploy/README.md).
 - **Limpar os dados do navegador** (ou janela anônima) apaga a configuração: guarde um backup pelo **Importar / Exportar**.
 
 ## Subir em outro local
@@ -14,27 +18,27 @@ Tela de NOC para TVs e monitores. A tela é dividida em até 4 áreas, e cada á
 Precisa só de Docker com o plugin `compose`.
 
 ```sh
-git clone https://github.com/sidneycavalcanti/rotativo-move.git
-cd rotativo-move
+git clone https://github.com/joaopaulodf52/tv-dashboard.git
+cd tv-dashboard
 cp .env.example .env        # opcional: troque PORTA se a 8080 estiver ocupada
 docker compose up -d --build
 ```
 
 Abra `http://IP_DO_SERVIDOR:8080`, ou a porta definida no `.env`.
 
-**Usando a imagem pronta (sem compilar no servidor):** a cada push na `main`, o GitHub Actions roda o teste e publica `ghcr.io/sidneycavalcanti/rotativo-move:latest` para amd64 e arm64, o que inclui o Raspberry Pi.
+**Usando a imagem pronta (sem compilar no servidor):** a cada push na `main`, o GitHub Actions roda o teste e publica `ghcr.io/joaopaulodf52/tv-dashboard:latest` para amd64 e arm64, o que inclui o Raspberry Pi.
 
 ```sh
 docker compose pull && docker compose up -d
 ```
 
-Se o `pull` pedir login (`unauthorized`), o pacote ainda está privado. Para torná-lo público, vá em GitHub → seu perfil → Packages → `rotativo-move` → Package settings → Change visibility → Public. Outra opção é fazer `docker login ghcr.io` com um token que tenha `read:packages`.
+Se o `pull` pedir login (`unauthorized`), o pacote ainda está privado. Para torná-lo público, vá em GitHub → seu perfil → Packages → `tv-dashboard` → Package settings → Change visibility → Public. Outra opção é fazer `docker login ghcr.io` com um token que tenha `read:packages`.
 
 **Sem docker compose:**
 
 ```sh
-docker build -t painel-rotativo .
-docker run -d --name painel-rotativo --restart unless-stopped -p 8080:3000 painel-rotativo
+docker build -t gti-uit .
+docker run -d --name gti-uit --restart unless-stopped -p 8080:3000 gti-uit
 ```
 
 ## Operação
@@ -45,6 +49,7 @@ docker run -d --name painel-rotativo --restart unless-stopped -p 8080:3000 paine
 | Ver logs | `docker compose logs -f` |
 | Saúde | `curl http://localhost:8080/health` responde `{"ok":true}` (o container também tem `HEALTHCHECK`) |
 | Backup | botão **Importar / Exportar** → Baixar arquivo, em cada navegador |
+| Backup das salas | copie a pasta `./dados` (salas cifradas e versões; sem a chave do link da TV elas não abrem) |
 | Restaurar | **Importar / Exportar** → Abrir arquivo → Aplicar |
 | Testar o servidor | `node test.js` (Node 18 ou mais) |
 
@@ -53,9 +58,9 @@ docker run -d --name painel-rotativo --restart unless-stopped -p 8080:3000 paine
 **udocker / podman rootless:** não precisa de volume nem de permissão de gravação. Exemplo com udocker:
 
 ```sh
-udocker pull ghcr.io/sidneycavalcanti/rotativo-move:latest
-udocker create --name=rotativo ghcr.io/sidneycavalcanti/rotativo-move:latest
-nohup udocker run -e PORT=8080 rotativo > rotativo.log 2>&1 &
+udocker pull ghcr.io/joaopaulodf52/tv-dashboard:latest
+udocker create --name=gti-uit ghcr.io/joaopaulodf52/tv-dashboard:latest
+nohup udocker run -e PORT=8080 gti-uit > gti-uit.log 2>&1 &
 ```
 
 O udocker não mapeia portas: o servidor escuta direto na porta do `PORT`.
@@ -103,7 +108,7 @@ Clique em **Mídia** no topo, ou no botão ao lado do link de um item, e arraste
 ## Importar e exportar (YAML ou JSON)
 
 Em **Importar / Exportar**, escolha **YAML** ou **JSON**:
-- **Baixar arquivo** gera um backup `painel-rotativo-AAAA-MM-DD.yml`.
+- **Baixar arquivo** gera um backup `gti-uit-AAAA-MM-DD.yml`.
 - **Abrir arquivo…** carrega um `.yml` ou `.json`.
 - **Aplicar e salvar** grava a configuração.
 
@@ -153,20 +158,47 @@ O painel não guarda senhas. O navegador também não deixa uma página preenche
 | Zabbix | Usuário **guest** habilitado num grupo só leitura (Usuários → Grupos → "Guests": ativar, dar permissão de leitura aos hosts). Depois libere o iframe (Administração → Geral → Outros → X-Frame-Options) |
 | GLPI e outros | Faça login **uma vez** na própria TV, dentro do painel. O cookie fica salvo naquele navegador. Se o site está em outro domínio, o Chrome pode bloquear o cookie no iframe: libere "cookies de terceiros" para esse site nas configurações da TV |
 
-Sistemas na mesma rede e com HTTPS próprio costumam manter o login feito uma vez na TV. Sistemas com cookie `SameSite=Lax`, como o padrão do Grafana, não mantêm login dentro de iframe; para eles use o acesso anônimo ou o link público.
+Sistemas na mesma rede e com HTTPS próprio costumam manter o login feito uma vez na TV. Sistemas com cookie `SameSite=Lax`, como o padrão do Grafana, não mantêm login dentro de iframe; para eles use o acesso anônimo, o link público ou o [Proxy de dashboards](#proxy-de-dashboards) (com ele o cookie passa a ser do mesmo site, e com `PROXY_N_TOKEN` a TV nem precisa de login).
+
+## Proxy de dashboards
+
+Para sistemas que não abrem no iframe ou não mantêm o login nele, o painel abre **uma porta por sistema** que repassa tudo para ele. Exemplo no `.env`:
+
+```sh
+PROXY_1_DESTINO=https://grafana.exemplo.gov.br
+PROXY_1_PORTA=3001
+```
+
+No painel, cadastre o link **normal** do dashboard (`https://grafana.exemplo.gov.br/d/abc/noc?kiosk`). Na exibição, ele é trocado sozinho por `http://<servidor-do-painel>:3001/d/abc/noc?kiosk` — o botão ↗ também abre pelo proxy.
+
+| O proxy faz | Por quê |
+|---|---|
+| Retira `X-Frame-Options` e o `frame-ancestors` da CSP | o sistema passa a abrir dentro da área |
+| Troca `Origin`/`Referer`/`Host` pelo endereço do sistema | o Grafana recusa login de outra origem ("origin not allowed") |
+| Cookie sem `Domain`; em http, sem `Secure` e com `SameSite=Lax` | o login feito na área fica salvo (o cookie passa a ser do mesmo site do painel) |
+| Redirecionamentos para o endereço do sistema voltam para o proxy | `root_url` do Grafana não tira a TV do proxy |
+| Repassa WebSocket | Grafana Live e atualização em tempo real |
+| `PROXY_N_TOKEN`: injeta `Authorization: Bearer <token>` | **TV sem login**: no Grafana, crie *Administration → Service accounts → Add* com papel **Viewer** e gere um token. O token fica só no servidor; o cookie do navegador é ignorado nessa porta |
+
+Porta própria em vez de subcaminho (`/grafana/`) porque Grafana, Zabbix e outros usam caminhos absolutos (`/public/...`, `/api/...`): com a raiz inteira repassada, nada precisa ser reescrito no HTML. Publique cada porta no `docker-compose.yml`.
+
+- **Painel em https** (ex.: atrás do Nginx Proxy Manager): a porta do proxy também precisa de https, senão o navegador bloqueia o conteúdo http. Crie no proxy reverso um host (ex.: `grafana-tv.exemplo.gov.br`) apontando para a porta 3001 e informe `PROXY_1_PUBLICO=https://grafana-tv.exemplo.gov.br`.
+- **Certificado do sistema emitido por CA interna ou ICP-Brasil:** monte o PEM da cadeia e use `PROXY_CA=/certs/ca.pem` (há a linha comentada no `docker-compose.yml`). `PROXY_INSEGURO=1` desliga a verificação: só para teste.
+- **Quem pode usar:** o proxy alcança sistemas internos, então só atende as redes de `PROXY_PERMITIR` (padrão: redes privadas e o próprio host). Atrás de um proxy reverso, o endereço visto é o dele: restrinja o acesso lá também. Com `PROXY_N_TOKEN`, qualquer um que alcance a porta vê o Grafana como aquele Viewer — use um service account que só enxergue os dashboards da TV.
 
 ## API
 
 | Rota | O que faz |
 |---|---|
-| `GET /api/info` | `{"cafe": "...", "pix": "..."}`: botão "Me pague um café" (vem do `.env`) |
-| `GET /health` | `{"ok": true}` |
+| `GET /api/info` | `{"versao": "<hash>", "proxies": [{"destino", "porta", "publico", "login"}], "salasEmDisco": true}`: versão do código e proxies configurados (sem token) |
+| `GET /health` | `{"ok": true, "versao": "<hash>"}` |
 | `GET /tv` | a mesma página; o link da TV é `/tv#<sala>` |
 | `GET /api/sala/<id>` | SSE: entrega o blob cifrado atual da sala e cada alteração |
 | `PUT /api/sala/<id>` | grava o blob cifrado (até 1 MB) e repassa para quem está ouvindo |
+| `GET /api/sala/<id>/versoes` | blobs cifrados da versão atual e das 20 anteriores (o navegador decifra e restaura) |
 | `PUT` / `GET /api/pin/<id>` | convite do PIN (blob cifrado, vale 5 min) |
 
-Não há API de configuração em texto claro nem de mídia. As rotas de sala só aceitam blobs cifrados (`<iv>.<dados>` em base64url) e guardam tudo em memória.
+Não há API de configuração em texto claro nem de mídia. As rotas de sala só aceitam blobs cifrados (`<iv>.<dados>` em base64url) e os guardam em `/dados/salas/<id>.json` (sem pasta gravável, só em memória).
 
 ## Sincronizar TVs (salas)
 
@@ -180,7 +212,7 @@ Quem entra recebe a configuração da sala. Depois disso, cada **Salvar** num na
 **Como fica a privacidade (zero-knowledge):**
 
 - Cada sala tem um id aleatório, que é o endereço no servidor, e uma chave AES-256 aleatória, que nunca sai do navegador. No link, a chave vai depois do `#`, e o navegador nunca envia essa parte ao servidor.
-- A configuração é cifrada com AES-256-GCM (Web Crypto) antes de sair. O servidor recusa texto claro, guarda só o último blob de cada sala em memória e o repassa por SSE. Não há banco de dados nem arquivo.
+- A configuração é cifrada com AES-256-GCM (Web Crypto) antes de sair. O servidor recusa texto claro, guarda o blob de cada sala (e as 20 versões anteriores, também cifradas) em disco e o repassa por SSE. Não há banco de dados nem arquivo.
 - Reiniciar o container apaga as salas. Os navegadores continuam com a configuração e mandam de novo no próximo **Salvar**. Salas sem ninguém conectado somem depois de 30 dias. Limites: 1 MB por sala, 24 MB no total e 50 conexões por sala.
 - O PIN não é a chave da sala, de propósito. Com 6 dígitos há só 1 milhão de combinações, e quem tem os blobs poderia testar todas. Por isso o PIN só abre um convite que vale 5 minutos: o PBKDF2-SHA256 do PIN, com 600 mil iterações, gera o endereço e a chave AES desse convite, e o convite contém a sala. Um terceiro precisaria acertar o PIN dentro desses 5 minutos, e cada tentativa custa o PBKDF2.
 - Limite conhecido: quem controla o servidor e grava o convite durante esses 5 minutos pode descobrir o PIN por força bruta e, com isso, a sala. Se o servidor não for seu, use o link da TV: com ele a chave nunca passa pelo servidor.
@@ -189,7 +221,7 @@ Quem entra recebe a configuração da sala. Depois disso, cada **Salvar** num na
 **Protocolo (para quem for mexer no código):**
 
 ```text
-Navegador A                          Servidor (memória)                 Navegador B / TV
+Navegador A                          Servidor (/dados, cifrado)         Navegador B / TV
 -----------                          ------------------                 ----------------
 novaSala() -> id + chave (local)
 cifrar(chave, config) ---PUT /api/sala/<id>--> guarda o blob
@@ -208,7 +240,7 @@ cifrar(chavePin, {sala}) --PUT /api/pin/<idPin>--> convite (5 min)
 
 ## Sites que aparecem em branco
 
-Sites que mandam `X-Frame-Options` ou a CSP `frame-ancestors` não abrem dentro de outra página. O painel não consegue contornar isso; a liberação é feita no próprio sistema.
+Sites que mandam `X-Frame-Options` ou a CSP `frame-ancestors` não abrem dentro de outra página. Duas saídas: liberar no próprio sistema (tabela abaixo) ou passar o sistema pelo [Proxy de dashboards](#proxy-de-dashboards), que retira esses cabeçalhos sem mexer no sistema.
 
 | Sistema | Como liberar |
 |---|---|
@@ -218,9 +250,22 @@ Sites que mandam `X-Frame-Options` ou a CSP `frame-ancestors` não abrem dentro 
 
 Para conferir um site: `curl -sI http://site | grep -i -E "x-frame|frame-ancestors"`.
 
+## Confiabilidade na TV
+
+| Situação | O que o painel faz |
+|---|---|
+| Deploy de versão nova | a cada 5 min a TV compara `versao` (hash do código) em `/api/info`; exibindo, recarrega sozinha e volta a exibir; na configuração, só avisa (não perde edição) |
+| PC ou notebook como TV | pede ao navegador para manter a tela acesa durante a exibição (Screen Wake Lock), e pede de novo quando a aba volta |
+| Queda de rede | quando o navegador volta a ficar online, as áreas recarregam (a página que deu erro na queda não fica presa) |
+| Área com um item só | recarrega a cada 6 h (memória acumulada do dashboard, sessão presa) |
+| Servidor do painel fora do ar | service worker (`sw.js`, só em https) guarda a página: a TV abre e exibe mesmo assim; rede primeiro, cópia só se a rede falhar ou demorar 4 s |
+| `docker stop` / atualização | o servidor fecha as conexões e sai na hora; as TVs reconectam sozinhas à sala |
+
+O servidor carrega os arquivos da página na memória já comprimidos (gzip) e responde `304` quando nada mudou (`ETag`); os scripts com `?v=<versão>` ficam no cache do navegador para sempre e mudam de endereço a cada versão.
+
 ## Segurança
 
-O servidor não guarda nada legível de quem usa: cada navegador tem os seus próprios links, imagens e vídeos, e ninguém vê os dados de outra pessoa. Por isso o painel pode ficar aberto na internet sem login. Quem tem acesso ao computador/TV vê o que está cadastrado nele. Numa sala de sincronização, o link da TV e o PIN dão acesso à configuração da sala: trate-os como senha.
+O servidor não guarda nada legível de quem usa: cada navegador tem os seus próprios links, imagens e vídeos, e ninguém vê os dados de outra pessoa; as salas ficam em disco só cifradas. Sem proxies configurados, o painel pode ficar aberto na internet sem login. **Com proxies, não exponha as portas deles na internet**: elas dão acesso aos sistemas internos (veja `PROXY_PERMITIR`). Quem tem acesso ao computador/TV vê o que está cadastrado nele. Numa sala de sincronização, o link da TV e o PIN dão acesso à configuração da sala: trate-os como senha. O PIN aceita no máximo 30 tentativas por IP a cada 5 minutos (atrás de proxy reverso, vale o IP informado em `X-Forwarded-For`). As páginas saem com `X-Content-Type-Options`, `Referrer-Policy` e CSP `frame-ancestors 'self'` (o painel não pode ser embutido por outro site).
 
 ## Exibição: tamanho das áreas, login e atualizar
 
@@ -228,11 +273,7 @@ O servidor não guarda nada legível de quem usa: cada navegador tem os seus pr�
 - **Barra e progresso:** só aparecem com o mouse em movimento; a troca acontece sozinha no tempo definido, sem aviso na tela.
 - **Navegar / fazer login num painel:** clique na área (com o mouse parado há um tempo, o 1º clique seleciona a área e o seguinte já cai no campo) e use normalmente. A rotação daquela área pausa enquanto você usa; o selo amarelo "⏸ Em uso" volta à rotação (sozinha após 5 min).
 - **Botões de cada área** (na barra de baixo): ↻ atualiza a área; ↗ abre o link numa aba nova. Use a aba nova para fazer login quando o sistema não deixa entrar dentro do iframe; depois de logado, atualize a área.
-- Login dentro do iframe depende do sistema: Grafana precisa de `allow_embedding = true` (e `cookie_samesite = none` + HTTPS se o painel estiver em outro domínio); Zabbix precisa liberar o X-Frame-Options em *Administração → Geral → Outros*.
-
-## Me pague um café
-
-`CAFE_URL` (Buy Me a Coffee, Ko-fi...) e `PIX_CHAVE` no `.env`. Com Pix, o botão abre uma janela com as duas formas e o botão de copiar a chave.
+- Login dentro do iframe depende do sistema: Grafana precisa de `allow_embedding = true` (e `cookie_samesite = none` + HTTPS se o painel estiver em outro domínio); Zabbix precisa liberar o X-Frame-Options em *Administração → Geral → Outros*. Pelo [Proxy de dashboards](#proxy-de-dashboards) nada disso é necessário.
 
 ## Dashboards da rede local pelo domínio https
 
