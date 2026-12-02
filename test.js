@@ -51,7 +51,7 @@ const U = require("./public/util.js");
 
   for (const p of ["/../server.js", "/%2e%2e/server.js", "/..%2fserver.js"])  // nada fora de /public
     assert.notStrictEqual((await fetch(url(p))).status, 200, p);
-  assert.match(await (await fetch(url("/"))).text(), /Painéis de Monitoramento/);
+  assert.match(await (await fetch(url("/"))).text(), /GTI-UIT/);
   assert.match(await (await fetch(url("/"))).text(), /<script src="util\.js\?v=\w+"><\/script>/);  // sem cache velho de CDN
 
   // YouTube: links comuns viram embed (o "watch" bloqueia iframe)
@@ -114,15 +114,6 @@ quadrants:
   assert.deepStrictEqual(U.lerConfigTexto('{"layout": 1}'), {layout: 1});      // JSON tambem entra
   assert.throws(() => U.lerYaml(["layout: 2", "  solto: 1"].join("\n")));  // indentacao sem dono = erro claro
 
-  // traducao: exata, com trecho variavel e sem entrada (fica em portugues)
-  const {traduzir} = U, D = {"Salvar": "Save", "Área {}": "Area {}", "Não salvou: {}": "Not saved: {}", "{} itens": "{} items"};
-  assert.strictEqual(traduzir("  Salvar ", D), "  Save ");
-  assert.strictEqual(traduzir("Área 3", D), "Area 3");
-  assert.strictEqual(traduzir("Não salvou: disco (cheio)", D), "Not saved: disco (cheio)");
-  assert.strictEqual(traduzir("12 itens", D), "12 items");
-  assert.strictEqual(traduzir("Outra coisa", D), "Outra coisa");
-  const EN = require("vm").runInNewContext(fs.readFileSync(path.join(__dirname, "public/en.js"), "utf8") + ";EN");
-  assert.strictEqual(traduzir("Vídeo · 12 MB", EN), "Video · 12 MB");
   // /api/info: proxies configurados (sem o token) e se as salas vao para o disco
   const info = await (await fetch(url("/api/info"))).json();
   assert.deepStrictEqual(info, {proxies: [{destino: `http://127.0.0.1:${ALVO}`, porta: PPORTA, publico: null, login: "token"}], salasEmDisco: true});
@@ -185,7 +176,7 @@ quadrants:
   assert.strictEqual((await fetch(url(`/api/pin/${p1.id}`), {method: "PUT", body: convite})).status, 200);
   assert.strictEqual((await U.decifrar(p1.chave, (await (await fetch(url(`/api/pin/${p1.id}`))).json()).blob)).sala, sala);
   assert.strictEqual((await fetch(url(`/api/pin/${(await U.chavesDoPin("000001")).id}`))).status, 404);
-  assert.match(await (await fetch(url("/tv"))).text(), /Painéis de Monitoramento/);  // link da TV abre o painel
+  assert.match(await (await fetch(url("/tv"))).text(), /GTI-UIT/);  // link da TV abre o painel
 
   console.log("test ok");
   // ---------- salas em disco e versoes: sobrevivem ao reinicio ----------

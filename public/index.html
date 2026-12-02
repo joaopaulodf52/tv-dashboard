@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Painéis de Monitoramento · Codevasf</title>
+<title>GTI-UIT</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0f17'/%3E%3Crect x='6' y='6' width='9' height='20' rx='2' fill='%234f8cff'/%3E%3Crect x='17' y='6' width='9' height='9' rx='2' fill='%232fbf71'/%3E%3Crect x='17' y='17' width='9' height='9' rx='2' fill='%234f8cff' opacity='.6'/%3E%3C/svg%3E">
 <script>/* tema antes de desenhar: sem piscar escuro -> claro */
 try { document.documentElement.dataset.tema = localStorage.getItem("tema") || (matchMedia("(prefers-color-scheme: light)").matches ? "claro" : "escuro"); }
@@ -109,6 +109,8 @@ textarea:focus{outline:none;border-color:var(--blue)}
 .mid .th{aspect-ratio:16/9;background:#05070b;display:grid;place-items:center;overflow:hidden}
 .mid .th img,.mid .th video{width:100%;height:100%;object-fit:cover;display:block}
 .mid .in{padding:8px 10px}.mid b{display:block;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mid small{font-size:11.5px;color:var(--mut)}
+.mid .th img.inteira{object-fit:contain;padding:10px 12px;background:#0b1220}
+.mid .fixo{position:absolute;top:8px;right:8px;font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:99px;background:rgba(7,9,14,.85);color:var(--blue)}
 .mid .uso{position:absolute;top:8px;left:8px;font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:99px;background:rgba(7,9,14,.85);color:var(--green)}
 .mid .apagar{position:absolute;top:6px;right:6px;background:rgba(7,9,14,.85)}
 .vazio-m{grid-column:1/-1;padding:30px;text-align:center;color:var(--mut2);font-size:13.5px}
@@ -182,9 +184,8 @@ textarea:focus{outline:none;border-color:var(--blue)}
 
 <section id="settings" class="hidden">
   <header class="top">
-    <div class="brand"><img class="logo" src="logo-codevasf.svg" alt="Codevasf"><span class="sep" aria-hidden="true"></span><div><h1>Painéis de Monitoramento</h1><p>Exibição contínua de painéis e indicadores operacionais</p></div></div>
+    <div class="brand"><img class="logo" src="midia/codevasf-logo.svg" alt="Codevasf"><span class="sep" aria-hidden="true"></span><div><h1>GTI-UIT</h1><p>Painéis de monitoramento e indicadores operacionais</p></div></div>
     <a class="btn ghost" href="manual.html" target="_blank" rel="noopener" title="Como usar o painel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/></svg>Manual</a>
-    <button class="btn ghost ico-t" id="b-idioma" title="Idioma: English" aria-label="Idioma: English">EN</button>
     <button class="btn ghost ico-t" id="b-tema" title="Tema claro" aria-label="Tema claro"></button>
     <button class="btn ghost" id="b-midia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>Mídia</button>
     <button class="btn ghost" id="b-sync" title="Sincronizar com outras TVs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16m0 4v-4h-4"/></svg><span id="b-sync-t">Sincronizar</span></button>
@@ -273,7 +274,6 @@ textarea:focus{outline:none;border-color:var(--blue)}
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script src="util.js"></script>
-<script src="en.js"></script>
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
@@ -339,12 +339,14 @@ async function loja(modo, f) {
 const blobs = new Map();  // "midia/<nome>" -> blob:...
 const endereco = u => blobs.get(u) || u;
 let biblioteca = [];
+// midia fixa: vem do servidor (public/midia), aparece em todo navegador e nao pode ser apagada
+const FIXAS = [{nome: "Logo Codevasf", url: "midia/codevasf-logo.svg", tipo: "imagem", tamanho: 18552, data: 0, fixa: true}];
 async function lerBiblioteca() {
   const itens = await loja("readonly", s => s.getAll());
-  biblioteca = itens.map(m => {
+  biblioteca = [...FIXAS, ...itens.map(m => {
     const url = "midia/" + m.nome; if (!blobs.has(url)) blobs.set(url, URL.createObjectURL(m.blob));
     return {nome: m.nome, url, tipo: m.tipo, tamanho: m.tamanho, data: m.data};
-  }).sort((a, b) => b.data - a.data);
+  }).sort((a, b) => b.data - a.data)];
 }
 
 /* ---------- configuracao ---------- */
@@ -438,7 +440,7 @@ $("#b-start").onclick = async () => {
 /* ---------- importar / exportar (YAML ou JSON) ---------- */
 let formato = "yaml";
 const exportavel = () => ({layout: cfg.layout, mode: cfg.mode, tela: cfg.tela, quadrants: cfg.quadrants});
-const textoExport = () => formato === "yaml" ? "# Painéis de Monitoramento: configuração\n" + paraYaml(exportavel()) + "\n" : JSON.stringify(exportavel(), null, 2);
+const textoExport = () => formato === "yaml" ? "# GTI-UIT: configuração\n" + paraYaml(exportavel()) + "\n" : JSON.stringify(exportavel(), null, 2);
 function mostrarFormato() {
   document.querySelectorAll("#m-fmt button").forEach(b => b.classList.toggle("on", b.dataset.f === formato));
   $("#m-txt").value = textoExport();
@@ -475,7 +477,7 @@ $("#m-apply").onclick = async () => {
 let escolhendo = null;  // item (link) que vai receber a midia escolhida; null = so gerenciar
 async function abrirMidia(item = null) {
   escolhendo = item;
-  $("#md-sub").textContent = item ? "Clique numa imagem ou vídeo para usar neste item, ou envie um novo." : "Imagens e vídeos guardados neste navegador (só você vê).";
+  $("#md-sub").textContent = item ? "Clique numa imagem ou vídeo para usar neste item, ou envie um novo." : "Imagens e vídeos guardados neste navegador (só você vê) e as mídias fixas do sistema.";
   $("#midia .box").classList.toggle("escolher", !!item);
   abrirModal("#midia"); await listarMidia();
 }
@@ -486,9 +488,9 @@ async function listarMidia() {
   try { await lerBiblioteca(); } catch (e) { toast("Não listou a mídia: " + e.message, "err"); }
   const usadas = new Set(cfg.quadrants.flatMap(q => q.links.map(l => l.url)));
   $("#md-grade").innerHTML = biblioteca.length ? biblioteca.map(m => `<div class="mid" data-url="${esc(m.url)}" tabindex="0" role="button">
-      <div class="th">${m.tipo === "video" ? `<video src="${esc(endereco(m.url))}#t=1" muted preload="metadata"></video>` : `<img src="${esc(endereco(m.url))}" alt="" loading="lazy">`}</div>
+      <div class="th">${m.tipo === "video" ? `<video src="${esc(endereco(m.url))}#t=1" muted preload="metadata"></video>` : `<img src="${esc(endereco(m.url))}" alt="" loading="lazy"${m.fixa ? ' class="inteira"' : ""}>`}</div>
       ${usadas.has(m.url) ? `<span class="uso">em uso</span>` : ""}
-      <button class="ico apagar del" data-apagar="${esc(m.nome)}" title="Apagar">${ICO.del}</button>
+      ${m.fixa ? `<span class="fixo">fixo</span>` : `<button class="ico apagar del" data-apagar="${esc(m.nome)}" title="Apagar">${ICO.del}</button>`}
       <div class="in"><b title="${esc(m.nome)}">${esc(m.nome.replace(/^\d+-/, ""))}</b><small>${m.tipo === "video" ? "Vídeo" : "Imagem"} · ${bytes(m.tamanho)}</small></div></div>`).join("")
     : `<div class="vazio-m">Nenhuma mídia ainda. Envie imagens ou vídeos acima.</div>`;
 }
@@ -739,42 +741,8 @@ $("#vigia").addEventListener("mousedown", e => {
   f.focus(); $("#display").classList.add("usando");
 });
 
-/* ---------- idioma (pt/en) e tema (claro/escuro): preferencia de cada navegador ---------- */
+/* ---------- tema (claro/escuro): preferencia de cada navegador ---------- */
 const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch {} };
-let idioma = pref("idioma") || (/^pt/i.test(navigator.language) ? "pt" : "en");
-// O codigo escreve sempre em portugues; um observador traduz tudo o que aparece na tela (inclusive o que e
-// desenhado depois) e guarda o original para voltar ao portugues sem recarregar.
-const ATRS = ["title", "placeholder", "aria-label"], origTxt = new WeakMap(), origAtr = new WeakMap();
-const em = s => idioma === "en" ? traduzir(s, EN) : s;
-function traduzAtr(el) {
-  for (const a of ATRS) {
-    if (!el.hasAttribute(a)) continue;
-    const m = origAtr.get(el) || {}, atual = el.getAttribute(a); origAtr.set(el, m);
-    if (!m[a] || atual !== m[a][1]) m[a] = [atual];  // valor novo vindo do codigo: vira o original
-    m[a][1] = em(m[a][0]); if (atual !== m[a][1]) el.setAttribute(a, m[a][1]);
-  }
-}
-function traduzArvore(raiz) {
-  const pula = n => n.nodeType === 1 && /^(SCRIPT|STYLE|TEXTAREA|IFRAME)$/.test(n.tagName);
-  if (pula(raiz)) return;
-  const w = document.createTreeWalker(raiz, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
-    {acceptNode: n => pula(n) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT});
-  for (let n = raiz; n; n = w.nextNode()) {
-    if (n.nodeType === 1) { traduzAtr(n); continue; }
-    if (n.nodeType !== 3) continue;
-    if (!origTxt.has(n)) origTxt.set(n, n.data);
-    const v = em(origTxt.get(n)); if (n.data !== v) n.data = v;
-  }
-}
-new MutationObserver(ms => ms.forEach(m => m.type === "attributes" ? traduzAtr(m.target) : m.addedNodes.forEach(traduzArvore)))
-  .observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ATRS});
-function aplicarIdioma() {
-  document.documentElement.lang = idioma === "en" ? "en" : "pt-BR";
-  document.title = em("Painéis de Monitoramento") + " · Codevasf";
-  $("#b-idioma").textContent = idioma === "en" ? "PT" : "EN";
-  traduzArvore(document.body);
-}
-$("#b-idioma").onclick = () => { idioma = idioma === "en" ? "pt" : "en"; pref("idioma", idioma); aplicarIdioma(); };
 const SOL = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
 const LUA = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
 function aplicarTema() {
@@ -786,7 +754,7 @@ $("#b-tema").onclick = () => {
   const t = document.documentElement.dataset.tema === "claro" ? "escuro" : "claro";
   document.documentElement.dataset.tema = t; pref("tema", t); aplicarTema();
 };
-aplicarTema(); aplicarIdioma();
+aplicarTema();
 
 
 /* ---------- sala de sincronizacao (opcional): sem sala, nada disto roda ----------

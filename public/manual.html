@@ -3,19 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Manual · Painéis de Monitoramento · Codevasf</title>
+<title>Manual · GTI-UIT</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0f17'/%3E%3Crect x='6' y='6' width='9' height='20' rx='2' fill='%234f8cff'/%3E%3Crect x='17' y='6' width='9' height='9' rx='2' fill='%232fbf71'/%3E%3Crect x='17' y='17' width='9' height='9' rx='2' fill='%234f8cff' opacity='.6'/%3E%3C/svg%3E">
-<script>/* mesmo tema e idioma escolhidos no painel (preferencia deste navegador) */
-try {
-  document.documentElement.dataset.tema = localStorage.getItem("tema") || (matchMedia("(prefers-color-scheme: light)").matches ? "claro" : "escuro");
-  document.documentElement.dataset.idioma = localStorage.getItem("idioma") || (/^pt/i.test(navigator.language) ? "pt" : "en");
-} catch { document.documentElement.dataset.tema = "escuro"; document.documentElement.dataset.idioma = "pt"; }</script>
+<script>/* mesmo tema escolhido no painel (preferencia deste navegador) */
+try { document.documentElement.dataset.tema = localStorage.getItem("tema") || (matchMedia("(prefers-color-scheme: light)").matches ? "claro" : "escuro"); }
+catch { document.documentElement.dataset.tema = "escuro"; }</script>
 <style>
 :root{--bg:#07090e;--panel:#111722;--panel2:#18202e;--line:#263247;--txt:#e7ecf5;--mut:#8b97ab;--blue:#4f8cff;--green:#2fbf71;--amber:#f5b84a;--red:#f0566a;color-scheme:dark}
 :root[data-tema=claro]{--bg:#f4f6fa;--panel:#fff;--panel2:#eef2f7;--line:#dde3ec;--txt:#151b26;--mut:#556174;color-scheme:light}
 *{box-sizing:border-box;margin:0}
 body{background:var(--bg);color:var(--txt);font:16px/1.65 "Inter","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;-webkit-font-smoothing:antialiased}
-:root[data-idioma=en] [lang=pt],:root:not([data-idioma=en]) [lang=en]{display:none}
 .top{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:12px;padding:14px 24px;background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
 .top b{margin-right:auto;font-size:17px}
 .top a,.top button{font:600 14px inherit;color:var(--txt);text-decoration:none;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);cursor:pointer}
@@ -45,13 +42,11 @@ th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);verti
 </head>
 <body>
 <header class="top">
-  <b><span lang="pt">Manual dos Painéis de Monitoramento</span><span lang="en">Monitoring Dashboards manual</span></b>
-  <button id="b-idioma"><span lang="pt">EN</span><span lang="en">PT</span></button>
-  <a class="go" href="./"><span lang="pt">Abrir o painel</span><span lang="en">Open the panel</span></a>
+  <b>Manual do GTI-UIT</b>
+  <a class="go" href="./">Abrir o painel</a>
 </header>
 
-<!-- ======================= PORTUGUES ======================= -->
-<div class="wrap" lang="pt">
+<div class="wrap">
 <nav>
   <a href="#comecar">Comece em 4 passos</a><a href="#layout">Layout e divisórias</a><a href="#enquadrar">Enquadramento</a>
   <a href="#conteudo">Links, tempo e zoom</a><a href="#midia">Imagens e vídeos</a><a href="#exibir">Modo exibição</a>
@@ -59,7 +54,7 @@ th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);verti
   <a href="#rede">Dashboards da rede local</a><a href="#problemas">Problemas comuns</a>
 </nav>
 <main>
-  <h1>Como usar os Painéis de Monitoramento</h1>
+  <h1>Como usar o GTI-UIT</h1>
   <p class="lead">Mostre vários dashboards (Grafana, Zabbix, Home Assistant…), páginas, vídeos do YouTube, imagens e vídeos numa TV. A tela pode ter até 4 áreas, e cada uma alterna sozinha entre os itens que você cadastrou.</p>
 
   <h2 id="comecar">Comece em 4 passos</h2>
@@ -221,170 +216,5 @@ quadrants:
 </main>
 </div>
 
-<!-- ======================= ENGLISH ======================= -->
-<div class="wrap" lang="en">
-<nav>
-  <a href="#start">Start in 4 steps</a><a href="#layout-en">Layout and dividers</a><a href="#framing">Framing</a>
-  <a href="#content">Links, time and zoom</a><a href="#media">Images and videos</a><a href="#display">Display mode</a>
-  <a href="#login-en">Logging in to dashboards</a><a href="#tv-en">Take it to the TV</a><a href="#sync-en">Sync TVs</a><a href="#privacy">Privacy</a>
-  <a href="#lan">Local network dashboards</a><a href="#trouble">Troubleshooting</a>
-</nav>
-<main>
-  <h1>How to use the Rotating Panel</h1>
-  <p class="lead">Show several dashboards (Grafana, Zabbix, Home Assistant…), web pages, YouTube videos, images and videos on a TV. The screen can have up to 4 areas, and each one cycles on its own through the items you added.</p>
-
-  <h2 id="start">Start in 4 steps</h2>
-  <ol class="passos">
-    <li><b>Pick a layout.</b><br>Full screen, side by side, 1 large + 2, or a 2 × 2 grid.</li>
-    <li><b>Add content.</b><br>In each area, click <i>Add item</i> and paste a link or pick a media file.</li>
-    <li><b>Set the time.</b><br>How long each item stays on screen before the next one.</li>
-    <li><b>Save and display.</b><br>Click <i>Save</i>, then <i>Start display</i>, and press <kbd>F</kbd> for full screen.</li>
-  </ol>
-  <div class="box dica">💡 Example: a NOC TV with Grafana in area 1, Zabbix in area 2 and, in area 3, a company video alternating with a ticket dashboard every 2 minutes.</div>
-
-  <h2 id="layout-en">Layout and dividers</h2>
-  <p>In <b>Screen layout</b>, choose how many areas the TV shows. Only the areas of the chosen layout appear on display. Whatever is in the other areas is kept for when you use them again.</p>
-  <p>On display, move the mouse to show the <b>blue dividers</b> between areas. <b>Drag</b> a divider to make one area bigger and its neighbour smaller. <b>Double-click</b> it to go back to an even split. The size you choose is saved.</p>
-
-  <h2 id="framing">Framing</h2>
-  <h3>Each area behaves like a screen of…</h3>
-  <p>A dashboard made for Full HD gets squeezed and cropped in a quarter of the TV. This option fixes that: the page is drawn as if it had a whole screen (for example 1920 × 1080) and then scaled down to fit the area. The dashboard shows whole, as in full screen, only smaller.</p>
-  <ul>
-    <li><b>Current resolution:</b> uses the real size of the area, without scaling.</li>
-    <li><b>1920×1080 (Full HD):</b> the most common size for dashboards.</li>
-    <li><b>3840×2160 (4K):</b> fits more information, with smaller text.</li>
-  </ul>
-  <h3>Fit in the area</h3>
-  <ul>
-    <li><b>Contain:</b> shows everything, no cropping. A dark band may be left at the edges.</li>
-    <li><b>Stretch:</b> fills the whole area and may distort the image slightly.</li>
-  </ul>
-
-  <h2 id="content">Links, time and zoom</h2>
-  <p>Each item has a <b>name</b> (optional, shown in the display bar), a <b>link or media file</b>, a <b>time on screen</b> and a <b>zoom</b>.</p>
-  <table>
-    <tr><th>You type</th><th>Means</th></tr>
-    <tr><td><code>30</code> or <code>30s</code></td><td>30 seconds</td></tr>
-    <tr><td><code>5m</code> or <code>5 min</code></td><td>5 minutes</td></tr>
-    <tr><td><code>1h30m</code></td><td>an hour and a half</td></tr>
-    <tr><td><code>1:30</code> · <code>1:02:03</code></td><td>1 min 30 s · 1 h 2 min 3 s</td></tr>
-  </table>
-  <p>The minimum is 5 seconds. An area with <b>a single item</b> doesn't rotate: it stays on that item.</p>
-  <p><b>Zoom</b> (25% to 400%) enlarges or shrinks the page in that area only. Use it to read a dashboard from far away or to fit more information.</p>
-  <h3>Which links work</h3>
-  <ul>
-    <li><b>Dashboards and systems:</b> Grafana, Zabbix, Home Assistant, Uptime Kuma and so on, by IP (<code>http://192.168.0.10:3000/...</code>) or by domain.</li>
-    <li><b>YouTube:</b> paste the normal link (<code>watch</code>, <code>youtu.be</code>, Shorts, live, playlist). The panel turns it into an embed by itself, muted and looped.</li>
-    <li><b>Any site</b> that allows being shown inside another page (iframe). See <a href="#trouble">Troubleshooting</a> if it shows blank.</li>
-  </ul>
-  <div class="box dica">💡 In Grafana, add <code>?kiosk</code> to the end of the link: menus and the sidebar disappear and the dashboard uses the whole area.</div>
-
-  <h2 id="media">Images and videos</h2>
-  <p>Click <b>Media</b> at the top, or the image button next to the link field. Drag files into the window or click <i>Choose files</i>. Accepted formats: PNG, JPG, GIF, WEBP, SVG, MP4 and WEBM.</p>
-  <ul>
-    <li>Then click an image or video in the library to use it in the item.</li>
-    <li>When you pick a <b>video</b>, the time on screen becomes its length, so the whole video plays.</li>
-    <li>Videos play <b>muted</b> and looped. Browsers block autoplay with sound.</li>
-    <li>Media files are stored <b>in this browser</b>. They don't go to the server or into the exported file.</li>
-  </ul>
-
-  <h2 id="display">Display mode</h2>
-  <p>With the mouse still, the screen is clean: no bars, no cursor, and items change without notice. <b>Move the mouse</b> to show the controls. They hide again after a few seconds.</p>
-  <table>
-    <tr><th>Control</th><th>What it does</th></tr>
-    <tr><td>Bar at the bottom of each area</td><td>Shows the item name, its position (e.g. 2/3), its time and a progress line.</td></tr>
-    <tr><td>↻ Reload this area</td><td>Reloads only that item. Use it when a dashboard freezes or goes stale.</td></tr>
-    <tr><td>↗ Open in a new tab</td><td>Opens the item in a normal browser tab, for example to log in at ease.</td></tr>
-    <tr><td>Blue dividers</td><td>Drag them to resize the areas.</td></tr>
-    <tr><td><kbd>F</kbd> or ⛶ button</td><td>Turns full screen on and off.</td></tr>
-    <tr><td><kbd>Esc</kbd> or ⚙ button</td><td>Goes back to the settings.</td></tr>
-  </table>
-  <div class="box ok">✅ If the browser closes or the TV restarts, the panel opens straight back into display mode, where it was.</div>
-
-  <h2 id="login-en">Logging in and browsing inside dashboards</h2>
-  <p>Some dashboards ask for a username and password. You can log in without leaving display mode:</p>
-  <ol>
-    <li><b>Click the area.</b> It gets a yellow border and the <span class="selo">⏸ In use</span> badge, and rotation <b>of that area</b> pauses. The others keep rotating.</li>
-    <li><b>Click the field and type</b> the username and password. If the mouse was still, the first click only selects the area, and the second one lands in the field.</li>
-    <li>Browse freely: click, scroll, switch tabs inside the dashboard.</li>
-    <li>To resume rotation, click the <span class="selo">⏸ In use · click here to resume</span> badge. If you forget, rotation resumes on its own after 5 minutes.</li>
-  </ol>
-  <div class="box aviso">⚠️ If the dashboard asks you to log in again on every rotation, the problem is in that system, not the panel: it doesn't keep the session when shown inside another page. See <a href="#trouble">Troubleshooting</a>, or use <i>↗ Open in a new tab</i> once to log in.</div>
-
-  <h2 id="tv-en">Take the settings to the TV or another browser</h2>
-  <p>Settings stay in the browser where you made them. To use the same settings on the TV:</p>
-  <ol>
-    <li>On your computer: <b>Import / Export → Download file</b>. This creates a <code>.yml</code> file.</li>
-    <li>On the TV, open the panel and go to <b>Import / Export → Open file…</b> (or paste the content). Then click <b>Apply and save</b>.</li>
-    <li>Images and videos are <b>not in the file</b>: upload them again through <b>Media</b> on the TV and pick each one in its item again.</li>
-  </ol>
-  <p>The file is also a <b>backup</b>. It is plain text (YAML) you can edit by hand. See the example in the Portuguese version; the keys are the same.</p>
-
-  <h2 id="sync-en">Sync several TVs (rooms)</h2>
-  <p>With a room, every <b>Save</b> made in one browser reaches the other TVs in the room by itself in under a second.</p>
-  <ol>
-    <li>On your computer, click <b>Sync → Create room with the current settings</b>.</li>
-    <li>To take the room to the TV, pick one way:
-      <ul>
-        <li><b>TV link:</b> copy the link and open it in the TV browser. It joins the room and starts the display. Save the link as a bookmark.</li>
-        <li><b>PIN:</b> click <b>Generate PIN</b>. On the TV, go to <b>Sync</b>, type the 6 digits and click <b>Join room</b>. The PIN is valid for 5 minutes.</li>
-      </ul></li>
-    <li>When it joins, the TV's settings are replaced by the room's.</li>
-  </ol>
-  <ul>
-    <li>Each screen keeps its own mode: one can be editing while the others display.</li>
-    <li>Images and videos uploaded through <b>Media</b> are not included. Upload the file on each TV or use a link.</li>
-    <li>The link and the PIN give access to the room's settings. Treat both like a password.</li>
-    <li><b>Leave room</b> turns sync off. The settings stay in the browser.</li>
-  </ul>
-
-  <h2 id="privacy">Privacy: your data stays with you</h2>
-  <p>Links, images and videos are stored <b>only in the browser</b> where you added them. The server only delivers the page and receives nothing you configure.</p>
-  <ul>
-    <li>Anyone else opening the same address sees an <b>empty</b> panel.</li>
-    <li>Another browser, another TV or a private window also open empty.</li>
-    <li>Clearing site data in the browser erases the settings. Export a backup first.</li>
-    <li>In a sync room, settings are <b>encrypted in the browser</b> before leaving. The server only relays scrambled data, without the key, and keeps everything in memory only. The key goes in the link after the <code>#</code>, a part the browser never sends to the server.</li>
-  </ul>
-
-  <h2 id="lan">Local network dashboards when the panel is on an https domain</h2>
-  <p>If you open the panel at an <code>https://</code> address and the dashboard is <code>http://192.168.x.x</code>, Chrome blocks the area for security. The area shows a notice instead of the dashboard. To allow it, do this once in each browser:</p>
-  <ol>
-    <li>Click the <b>padlock</b> (or the settings icon) next to the address → <b>Site settings</b>.</li>
-    <li>Set <b>Insecure content</b> to <b>Allow</b>.</li>
-    <li>Set <b>Local network access</b> to <b>Allow</b>.</li>
-    <li>Reload the panel (<kbd>F5</kbd>).</li>
-  </ol>
-  <p>Or open the panel at its <code>http://</code> address on your network: then nothing is blocked.</p>
-
-  <h2 id="trouble">Troubleshooting</h2>
-  <h3>The area is blank</h3>
-  <p>The site doesn't allow being shown inside another page (<code>X-Frame-Options</code> or <code>frame-ancestors</code> header). It has to be allowed in that system. Examples:</p>
-  <ul>
-    <li><b>Grafana:</b> <code>GF_SECURITY_ALLOW_EMBEDDING=true</code></li>
-    <li><b>Zabbix:</b> Administration → General → Other → “Use X-Frame-Options”: leave it empty or set the panel's address.</li>
-    <li>Big sites (Google, banks, social networks) don't allow it, and the panel can't change that.</li>
-  </ul>
-  <h3>The dashboard keeps asking me to log in</h3>
-  <p>The session cookie is blocked inside the iframe. In Grafana, use <code>GF_SECURITY_COOKIE_SAMESITE=none</code> with <code>GF_SECURITY_COOKIE_SECURE=true</code> (requires https). Another option is anonymous viewer access (<code>GF_AUTH_ANONYMOUS_ENABLED=true</code>) for the TV.</p>
-  <h3>“http link blocked on an https page”</h3>
-  <p>See <a href="#lan">Local network dashboards</a>.</p>
-  <h3>The YouTube video doesn't play</h3>
-  <p>Some videos have embedding turned off by their owner. Automatic mixes (“Mix - …”) don't embed either, so the panel plays only the main video.</p>
-  <h3>A scrollbar shows up</h3>
-  <p>The panel already hides the scrollbar, and the mouse wheel still scrolls the page. If the content doesn't fit, raise the area resolution (for example to 4K) or lower the zoom.</p>
-  <h3>Everything is gone</h3>
-  <p>You are in another browser or a private window, or site data was cleared. Import your latest backup in <b>Import / Export</b>.</p>
-</main>
-</div>
-
-<script>
-document.getElementById("b-idioma").onclick = () => {
-  const d = document.documentElement, i = d.dataset.idioma === "en" ? "pt" : "en";
-  d.dataset.idioma = i; d.lang = i === "en" ? "en" : "pt-BR";
-  try { localStorage.setItem("idioma", i); } catch {}
-};
-if (document.documentElement.dataset.idioma === "en") document.documentElement.lang = "en";
-</script>
 </body>
 </html>
