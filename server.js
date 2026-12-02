@@ -170,6 +170,7 @@ const servidor = http.createServer((req, res) => {
   try { rota = decodeURIComponent(new URL(req.url, "http://x").pathname); } catch { return json(res, 400, {erro: "url invalida"}); }
   if (rota === "/health") return json(res, 200, {ok: true, versao: VERSAO});
   if (rota === "/api/info" && req.method === "GET") return json(res, 200, {versao: VERSAO, proxies: PROXIES, salasEmDisco: gravavel});
+  if (rota === "/api/proxies" && req.method === "GET") return json(res, 200, PROXY.estados(CFG_PROXY, proxies));   // saude dos proxies (sem token)
   const m = /^\/api\/(sala|pin)\/([^/]+)(?:\/(versoes))?$/.exec(rota);
   if (m) return rotaSala(req, res, m[1], m[2], m[1] === "sala" ? m[3] : m[3] && "x");
   if (req.method !== "GET" && req.method !== "HEAD") return json(res, 405, {erro: "metodo nao permitido"});

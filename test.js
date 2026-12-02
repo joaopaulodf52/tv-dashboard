@@ -17,7 +17,23 @@ const alvo = http.createServer((req, res) => {
   res.end(JSON.stringify({host: req.headers.host, origin: req.headers.origin || null, auth: req.headers.authorization || null,
                           cookie: req.headers.cookie || null, url: req.url}));
 }).listen(ALVO);
+// "Grafana" de mentira: health, dashboard, API nova de dashboard, consulta e arquivo estatico com hash
+const GRAF = PORT + 3000, HPORTA = PORT + 4000, DESLIGADO = PORT + 5000;
+let estaticos = 0;
+const grafana = http.createServer((req, res) => {
+  const u = new URL(req.url, "http://x"), auth = req.headers.authorization || null;
+  if (u.pathname === "/api/health") { res.writeHead(200, {"Content-Type": "application/json"}); return res.end('{"database":"ok"}'); }
+  if (u.pathname === "/d/noc2/ir-root-url") { res.writeHead(302, {Location: "https://grafana.exemplo.gov.br/d/noc1?kiosk"}); return res.end(); }   // root_url do Grafana
+  if (u.pathname.startsWith("/public/build/")) { estaticos++; res.writeHead(200, {"Content-Type": "text/javascript", "Cache-Control": "public, max-age=31536000"}); return res.end("/*js*/"); }
+  res.writeHead(200, {"Content-Type": "application/json", "X-Frame-Options": "deny"});
+  res.end(JSON.stringify({caminho: u.pathname, busca: u.search, auth}));
+}).listen(GRAF);
+const TOKEN_ARQ = path.join(DADOS, "token-grafana");
+fs.writeFileSync(TOKEN_ARQ, "glsa_primeiro\n");
 const ENV = {...process.env, PORT, DADOS_DIR: DADOS, PROXY_1_DESTINO: `http://127.0.0.1:${ALVO}`, PROXY_1_PORTA: PPORTA,
+             PROXY_2_DESTINO: `http://127.0.0.1:${GRAF}`, PROXY_2_TIPO: "grafana", PROXY_2_HOST: "grafana-tv.teste", PROXY_2_ENDERECOS: "https://grafana.exemplo.gov.br",
+             PROXY_2_TOKEN_ARQUIVO: TOKEN_ARQ, PROXY_2_DASHBOARDS: "noc1,noc2",
+             PROXY_3_DESTINO: `http://127.0.0.1:${DESLIGADO}`, PROXY_3_TIPO: "grafana", PROXY_3_HOST: "grafana-off.teste", PROXY_PORTA: HPORTA,
              PROXY_1_TOKEN: "segredo-do-servidor", PROXY_PERMITIR: "127.0.0.0/8,::1/128"};
 let srv = spawn(process.execPath, [path.join(__dirname, "server.js")], {env: ENV, stdio: "inherit"});
 const url = p => `http://127.0.0.1:${PORT}${p}`;
@@ -115,7 +131,9 @@ quadrants:
   // /api/info: proxies configurados (sem o token) e se as salas vao para o disco
   const info = await (await fetch(url("/api/info"))).json();
   assert.match(info.versao, /^[0-9a-f]{12}$/);   // hash do conteudo: as TVs se recarregam quando muda
-  assert.deepStrictEqual({...info, versao: undefined}, {versao: undefined, proxies: [{destino: `http://127.0.0.1:${ALVO}`, porta: PPORTA, publico: null, login: "token"}], salasEmDisco: true});
+  assert.deepStrictEqual(info.proxies[0], {destino: `http://127.0.0.1:${ALVO}`, enderecos: [`http://127.0.0.1:${ALVO}`], porta: PPORTA, host: null, publico: null, tipo: "generico", login: "token", dashboards: []});
+  assert.deepStrictEqual(info.proxies[1], {destino: `http://127.0.0.1:${GRAF}`, enderecos: [`http://127.0.0.1:${GRAF}`, "https://grafana.exemplo.gov.br"], porta: null, host: "grafana-tv.teste", publico: null, tipo: "grafana", login: "token", dashboards: ["noc1", "noc2"]});
+  assert.strictEqual(info.salasEmDisco, true);
   assert.strictEqual((await (await fetch(url("/health"))).json()).versao, info.versao);
 
   // ---------- arquivos estaticos: gzip, ETag/304, cache longo so para o .js da versao atual, cabecalhos de seguranca ----------
@@ -196,6 +214,55 @@ quadrants:
   assert.match(await (await fetch(url("/tv"))).text(), /GTI-UIT/);  // link da TV abre o painel
 
   console.log("test ok");
+  // ---------- proxy do Grafana por nome (porta compartilhada), token em arquivo, somente leitura ----------
+  // fetch ignora o cabecalho Host: pedido "cru" com http.request para escolher o sistema pelo nome
+  const pedir = (host, caminho, op = {}) => new Promise((ok, erro) => {
+    const r = http.request({host: "127.0.0.1", port: HPORTA, path: caminho, method: op.method || "GET", headers: {Host: host, ...(op.headers || {})}}, resp => {
+      const partes = []; resp.on("data", c => partes.push(c));
+      resp.on("end", () => { const corpo = Buffer.concat(partes).toString();
+        ok({status: resp.statusCode, headers: {get: k => resp.headers[k.toLowerCase()] ?? null}, text: async () => corpo, json: async () => JSON.parse(corpo)}); });
+    });
+    r.on("error", erro); r.end(op.body);
+  });
+  const G = (caminho, op = {}) => pedir("grafana-tv.teste", caminho, op);
+  const d1 = await (await G("/d/noc1/noc?kiosk&orgId=1")).json();
+  assert.strictEqual(d1.auth, "Bearer glsa_primeiro"); assert.strictEqual(d1.busca, "?kiosk&orgId=1");
+  assert.strictEqual((await G("/apis/dashboard.grafana.app/v1beta1/namespaces/default/dashboards/noc2/dto")).status, 200);
+  assert.strictEqual((await G("/api/ds/query", {method: "POST", body: "{}"})).status, 200);
+  assert.strictEqual((await G("/d/outro")).status, 403);                         // fora da lista de dashboards
+  assert.strictEqual((await G("/api/admin/users")).status, 403);                 // admin
+  assert.strictEqual((await G("/api/dashboards/db", {method: "POST", body: "{}"})).status, 403);   // escrita
+  assert.strictEqual((await G("/api/serviceaccounts/search")).status, 403);
+  const kio = await G("/d/noc1/noc?orgId=1", {headers: {Accept: "text/html"}});  // TV: kiosk sozinho
+  assert.strictEqual(kio.status, 302); assert.strictEqual(kio.headers.get("location"), "/d/noc1/noc?orgId=1&kiosk");
+  const raiz = await G("/", {headers: {Accept: "text/html"}});                   // raiz: primeiro dashboard liberado
+  assert.strictEqual(raiz.headers.get("location"), "/d/noc1?kiosk");
+  const st1 = await G("/public/build/app.123.js"), st2 = await G("/public/build/app.123.js");
+  assert.strictEqual(st2.headers.get("x-proxy-cache"), "hit"); assert.strictEqual(await st2.text(), "/*js*/"); assert.strictEqual(estaticos, 1);  // 2a TV: do cache
+  assert.strictEqual(st1.headers.get("x-frame-options"), null);
+  await new Promise(r => setTimeout(r, 20)); fs.writeFileSync(TOKEN_ARQ, "glsa_trocado\n");   // token trocado sem reiniciar
+  assert.strictEqual((await (await G("/d/noc2")).json()).auth, "Bearer glsa_trocado");
+  // atras de proxy reverso (127.0.0.1 e confiavel): vale o cliente do X-Forwarded-For; publico fica de fora
+  assert.strictEqual((await G("/d/noc1", {headers: {"X-Forwarded-For": "200.1.2.3"}})).status, 403);
+  assert.strictEqual((await G("/d/noc1", {headers: {"X-Forwarded-For": "127.0.0.5, 200.1.2.3"}})).status, 403);   // forjar no inicio nao adianta
+  assert.strictEqual((await G("/d/noc1", {headers: {"X-Forwarded-For": "127.0.0.9"}})).status, 200);
+  assert.strictEqual((await pedir("desconhecido.teste", "/x")).status, 421);
+  const rr = await G("/d/noc2/ir-root-url");   // Grafana com root_url publico redireciona para ele: volta para o proxy
+  assert.strictEqual(rr.headers.get("location"), "http://grafana-tv.teste/d/noc1?kiosk");
+  // Grafana fora do ar: TV recebe pagina que tenta de novo sozinha; API recebe JSON
+  const off = await pedir("grafana-off.teste", "/d/noc1?kiosk", {headers: {Accept: "text/html"}});
+  assert.strictEqual(off.status, 503); assert.strictEqual(off.headers.get("retry-after"), "30"); assert.match(await off.text(), /http-equiv="refresh" content="30"/);
+  const offApi = await pedir("grafana-off.teste", "/api/ds/query", {method: "POST", body: "{}"});
+  assert.strictEqual(offApi.status, 502); assert.ok((await offApi.json()).erro);
+  // saude e contadores dos proxies (sem token)
+  await new Promise(r => setTimeout(r, 300));
+  const saude = await (await fetch(url("/api/proxies"))).json();
+  const sg = saude.sites.find(x => x.host === "grafana-tv.teste"), so = saude.sites.find(x => x.host === "grafana-off.teste");
+  assert.strictEqual(sg.online, true); assert.ok(sg.bloqueados >= 6 && sg.cache_hits >= 1); assert.strictEqual(so.online, false);
+  assert.ok(!JSON.stringify(saude).includes("glsa_"));
+  assert.strictEqual(U.viaProxy("http://127.0.0.1:" + GRAF + "/d/noc1", info.proxies, {protocol: "https:", hostname: "painel"}), "https://grafana-tv.teste/d/noc1");
+  assert.strictEqual(U.viaProxy("https://grafana.exemplo.gov.br/d/noc1?kiosk", info.proxies, {protocol: "https:", hostname: "painel"}), "https://grafana-tv.teste/d/noc1?kiosk");  // endereco publico cadastrado
+
   // ---------- salas em disco e versoes: sobrevivem ao reinicio ----------
   const sala2 = U.novaSala(), [sid2, k2] = sala2.split(".");
   const v1 = await U.cifrar(k2, {layout: 1}), v2 = await U.cifrar(k2, {layout: 2}), v3 = await U.cifrar(k2, {layout: 3});
@@ -215,4 +282,4 @@ quadrants:
   const status = []; for (let k = 0; k < 32; k++) status.push(await pinAleatorio());
   assert.ok(status.slice(0, 25).every(x => x === 404) && status.at(-1) === 429, status.join(","));
   console.log("ok: todos os testes passaram");
-})().catch(e => { console.error(e); process.exitCode = 1; }).finally(() => { srv.kill(); alvo.close(); fs.rmSync(DADOS, {recursive: true, force: true}); });
+})().catch(e => { console.error(e); process.exitCode = 1; }).finally(() => { srv.kill(); alvo.close(); grafana.close(); fs.rmSync(DADOS, {recursive: true, force: true}); });

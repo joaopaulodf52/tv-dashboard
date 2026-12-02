@@ -71,6 +71,7 @@ button{cursor:pointer;border:0;background:none}
 .link .url{grid-column:1/4}
 .f{display:flex;flex-direction:column;gap:4px;min-width:0}.f label{font-size:11.5px;color:var(--mut);font-weight:600;letter-spacing:.02em;display:flex;align-items:center;gap:6px}
 .tag{font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:99px;background:var(--panel3);color:var(--mut);letter-spacing:.03em}
+.tag.proxy{margin-left:6px;background:#4f8cff1f;color:var(--blue)}.tag.proxy.fora{background:#f0566a22;color:var(--red)}
 .tag.imagem{background:#2fbf7122;color:var(--green)}.tag.video{background:#f5b84a22;color:var(--amber)}.tag.youtube{background:#f0566a22;color:var(--red)}
 .inline{display:flex;gap:6px}
 input{height:36px;padding:0 11px;border-radius:8px;border:1px solid var(--line);background:var(--panel);transition:border-color var(--t),background var(--t);width:100%;font-size:14px;min-width:0}
@@ -393,6 +394,26 @@ function desenharEnquadramento() {
 $("#seg-res").addEventListener("click", e => { const b = e.target.closest("[data-v]"); if (b) { cfg.tela.resolucao = b.dataset.v; desenharEnquadramento(); } });
 $("#seg-aj").addEventListener("click", e => { const b = e.target.closest("[data-v]"); if (b) { cfg.tela.ajuste = b.dataset.v; desenharEnquadramento(); } });
 
+// selo "via proxy" no link de um sistema com proxy configurado, com a saude dele (GET api/proxies a cada 30 s)
+let SAUDE = {};
+function seloProxy(url) {
+  if (!urlOk(url) || viaProxy(url, PROXIES, location) === url) return "";
+  const o = new URL(url).origin, p = PROXIES.find(x => x.destino === o || (x.enderecos || []).includes(o));
+  const s = p && SAUDE[p.destino], txt = !s || s.online === null ? "verificando" : s.online ? `online · ${s.latencia_ms} ms` : "fora do ar";
+  return `<span class="tag proxy ${s && s.online === false ? "fora" : ""}" title="Abre pelo proxy do servidor (libera o iframe e o login)${s && s.ultimo_erro ? " · último erro: " + esc(s.ultimo_erro) : ""}">via proxy · ${txt}</span>`;
+}
+async function atualizarSaude() {
+  if (!PROXIES.length) return;
+  try {
+    const {sites} = await api("api/proxies", {cache: "no-store"});
+    const novo = Object.fromEntries(sites.map(s => [s.destino, s]));
+    if (JSON.stringify(novo) === JSON.stringify(SAUDE)) return;
+    SAUDE = novo;
+    if (!$("#settings").classList.contains("hidden") && !document.activeElement?.closest?.("#areas")) desenharAreas();   // nao atrapalha quem digita
+  } catch {}
+}
+infoServidor.then(atualizarSaude); setInterval(atualizarSaude, 30e3);
+
 function desenharAreas() {
   $("#areas").innerHTML = cfg.quadrants.slice(0, cfg.layout).map((q, a) => `<article class="area">
     <div class="area-h"><span class="num">${a + 1}</span><h3>Área ${a + 1}</h3><small>${q.links.length} ${q.links.length === 1 ? "item" : "itens"}</small></div>
@@ -403,7 +424,7 @@ function desenharAreas() {
         <div class="acts"><button class="ico" data-op="up" title="Subir" ${i ? "" : "disabled"}>${ICO.up}</button>
           <button class="ico" data-op="down" title="Descer" ${i < q.links.length - 1 ? "" : "disabled"}>${ICO.down}</button>
           <button class="ico del" data-op="del" title="Remover">${ICO.del}</button></div>
-        <div class="f url"><label>Link ou mídia ${l.url ? `<span class="tag ${rotulo(l.url)}">${TAG[rotulo(l.url)]}</span>` : ""}</label>
+        <div class="f url"><label>Link ou mídia ${l.url ? `<span class="tag ${rotulo(l.url)}">${TAG[rotulo(l.url)]}</span>` : ""}${seloProxy(l.url)}</label>
           <div class="inline"><input data-k="url" value="${esc(l.url)}" placeholder="http://192.168.0.10/zabbix  ou escolha uma mídia →" class="${l.url && !urlOk(l.url) ? "bad" : ""}">
           <button class="ico box2" data-op="midia" title="Escolher ou enviar imagem / vídeo">${ICO.midia}</button></div></div>
       </div>`).join("") : `<div class="vazio-l">Nada nesta área ainda.</div>`}</div>

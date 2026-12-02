@@ -12,8 +12,19 @@ services:
     restart: unless-stopped
     environment:
       DADOS_DIR: /dados
+      # Proxy do Grafana para as TVs (somente leitura, sem login). Para ligar: crie o DNS e o host no NPM
+      # grafana-tv.<dominio> -> tv-painel:3100, gere o token (README "Proxy de dashboards") e descomente:
+      # PROXY_1_DESTINO: http://tv-grafana:3000
+      # PROXY_1_TIPO: grafana
+      # PROXY_1_HOST: grafana-tv.studypro.com.br
+      # PROXY_1_ENDERECOS: https://grafana.studypro.com.br
+      # PROXY_1_TOKEN_ARQUIVO: /run/segredos/grafana-tv.token
+      # PROXY_1_DASHBOARDS: monitor-b3
+      # PROXY_PORTA: "3100"
+      # PROXY_PERMITIR: 0.0.0.0/0,::/0   # TVs fora da rede interna (o token so ve monitor-b3, somente leitura)
     volumes:
       - ./painel-dados:/dados          # salas de sincronizacao (cifradas) e versoes
+      # - ./segredos/grafana-tv.token:/run/segredos/grafana-tv.token:ro
     networks: [proxy]
     read_only: true
     security_opt: ["no-new-privileges:true"]
