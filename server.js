@@ -34,11 +34,20 @@ for (const [rota, buf] of Object.entries(BRUTOS)) {
   // index: scripts com ?v=<versao> (proxy/CDN nunca serve um util.js velho, e o navegador pode guardar o .js para sempre)
   const corpo = rota === "/index.html" ? Buffer.from(buf.toString("utf8").replace(/src="(\w+\.js)"/g, `src="$1?v=${VERSAO}"`)) : buf;
   ARQUIVOS[rota] = {corpo, gz: COMPRIME.has(ext) ? zlib.gzipSync(corpo, {level: 9}) : null, tipo: TIPOS[ext] || "application/octet-stream",
-                    etag: '"' + crypto.createHash("sha1").update(corpo).digest("base64url").slice(0, 16) + '"'};
+                    etag: '"' + crypto.createHash("sha1").update(corpo).digest("base64url").slice(0, 16) + '"',
+                    csp: ext === ".html" ? csp(corpo.toString("utf8")) : null};
 }
-// cabecalhos de seguranca das paginas: o painel nao pode ser embutido por outro site; nada de plugin/base/form externos
-const SEGURANCA = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin",
-                   "Content-Security-Policy": "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'"};
+// Cabecalhos de seguranca das paginas. CSP: so rodam os scripts do proprio painel (arquivos daqui e os blocos inline
+// conferidos pelo hash, calculado ao subir): um texto injetado numa pagina nao executa. Imagem, video e iframe podem vir
+// de qualquer http(s): e o que a pessoa cadastra nas areas. Ninguem embute o painel; nada de plugin/base/form externos.
+function csp(html) {
+  const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => `'sha256-${crypto.createHash("sha256").update(m[1]).digest("base64")}'`);
+  return [`default-src 'self'`, `script-src 'self' ${hashes.join(" ")}`, `style-src 'self' 'unsafe-inline'`, `img-src 'self' data: blob: http: https:`,
+          `media-src 'self' blob: http: https:`, `frame-src http: https:`, `connect-src 'self' http: https:`, `font-src 'self' data:`, `worker-src 'self'`,
+          `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'self'`].join("; ");
+}
+const SEGURANCA = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin", "X-Frame-Options": "SAMEORIGIN",
+                   "Cross-Origin-Opener-Policy": "same-origin", "Content-Security-Policy": "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'"};
 const CFG_PROXY = PROXY.lerConfig();
 const PROXIES = PROXY.publicos(CFG_PROXY);
 
@@ -50,7 +59,9 @@ function json(res, status, obj) {
 function servir(req, res, rota, versionado) {
   const a = ARQUIVOS[rota];
   if (!a) return json(res, 404, {erro: "nao encontrado"});
-  const h = {"Content-Type": a.tipo, "ETag": a.etag, "Vary": "Accept-Encoding", ...SEGURANCA,
+  const h = {"Content-Type": a.tipo, "ETag": a.etag, "Vary": "Accept-Encoding", ...SEGURANCA, ...(a.csp ? {"Content-Security-Policy": a.csp} : {}),
+             // https (proxy reverso avisa): o navegador passa a recusar http neste endereco por 1 ano
+             ...(String(req.headers["x-forwarded-proto"] || "").startsWith("https") ? {"Strict-Transport-Security": "max-age=31536000"} : {}),
              // .js com ?v=<versao atual>: imutavel; o resto revalida (304 barato) a cada uso
              "Cache-Control": versionado ? "public, max-age=31536000, immutable" : rota.startsWith("/midia/") ? "public, max-age=86400" : "no-cache"};
   if (req.headers["if-none-match"] === a.etag) { res.writeHead(304, h); return res.end(); }
@@ -74,7 +85,19 @@ const CONTAS = require("./contas").criar(DADOS, console.log, {proxies: proxies.u
 // versao vista pelas TVs: codigo + configuracao dos proxies. Mudou o .env (ex.: porta do proxy), as TVs
 // em exibicao se recarregam sozinhas e passam a usar o endereco novo.
 const VERSAO_INFO = crypto.createHash("sha256").update(VERSAO + JSON.stringify(PROXIES)).digest("hex").slice(0, 12);
+// Prazo para o pedido chegar inteiro: 30 s. Antes o teto era o do servidor (30 min, por causa dos videos): quem mandasse
+// o corpo 1 byte por vez prendia a conexao esse tempo todo, sem entrar. So o envio de midia de conta autenticada estende.
+const PRAZO = 30e3, PRAZO_ENVIO = 30 * 60e3;
+function prazoDoCorpo(req) {
+  if (req.complete) return;
+  let t;
+  const armar = ms => { clearTimeout(t); t = setTimeout(() => { if (!req.complete) req.socket.destroy(); }, ms); t.unref(); };
+  armar(PRAZO);
+  req.estender = () => armar(PRAZO_ENVIO);
+  const fim = () => clearTimeout(t); req.on("end", fim); req.on("close", fim);
+}
 const servidor = http.createServer((req, res) => {
+  prazoDoCorpo(req);
   let rota;
   try { rota = decodeURIComponent(new URL(req.url, "http://x").pathname); } catch { return json(res, 400, {erro: "url invalida"}); }
   if (rota === "/health") return json(res, 200, {ok: true, versao: VERSAO});
@@ -88,7 +111,7 @@ const servidor = http.createServer((req, res) => {
 });
 servidor.keepAliveTimeout = 65e3;   // maior que o keep-alive do proxy reverso (evita 502 esporadico em conexao reaproveitada)
 // envio de video de ate 100 MB por rede lenta: o padrao do Node (300 s para receber o pedido inteiro) cortava no meio
-servidor.requestTimeout = 30 * 60e3;
+servidor.requestTimeout = PRAZO_ENVIO + 60e3;   // teto geral; o prazo de cada pedido e o prazoDoCorpo
 servidor.listen(PORT, () => console.log(`gti-uit na porta ${PORT} (contas ${CONTAS.ativo() ? "em " + DADOS : "desligadas: sem pasta de dados gravavel"})`));
 
 // docker stop: fecha as conexoes SSE dos paineis (as TVs reconectam sozinhas) e sai na hora, sem esperar os 10 s do SIGKILL

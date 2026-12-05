@@ -173,7 +173,7 @@ PROXY_1_DASHBOARDS=monitor-b3,noc                   # só estes abrem (vazio = t
 
 ### Quem pode usar
 
-O proxy alcança sistemas internos: só atende as redes de `PROXY_PERMITIR` (padrão: redes privadas). Atrás do proxy reverso vale o **IP real do cliente**: o `X-Forwarded-For` é lido da direita para a esquerda, pulando só os proxies de `PROXY_CONFIAR` (padrão: redes privadas); forjar um IP interno no início do cabeçalho não adianta. Para TVs fora da rede interna, use `PROXY_PERMITIR=0.0.0.0/0,::/0` **com** token Viewer e `PROXY_N_DASHBOARDS`: quem alcança o endereço vê só aqueles dashboards, em modo leitura.
+O proxy alcança sistemas internos: só atende as redes de `PROXY_PERMITIR` (padrão: redes privadas). Atrás do proxy reverso vale o **IP real do cliente**: o `X-Forwarded-For` é lido da direita para a esquerda, pulando só os proxies de `PROXY_CONFIAR` (padrão: a própria máquina e as redes do container, onde fica o proxy reverso, menos o gateway de cada rede, que é o host repassando a porta publicada); forjar um IP interno no início do cabeçalho não adianta. Para TVs fora da rede interna, use `PROXY_PERMITIR=0.0.0.0/0,::/0` **com** token Viewer e `PROXY_N_DASHBOARDS`: quem alcança o endereço vê só aqueles dashboards, em modo leitura.
 
 ### Grafana só na rede interna (ex.: atrás de um NPM interno)
 
@@ -243,17 +243,27 @@ O painel continua aberto: sem entrar, tudo fica só no navegador, como antes. Qu
 - **A TV fica conectada** por 180 dias; **Sair** encerra a sessão, e **Alterar senha** desconecta as outras TVs da conta.
 - **Servidor fora quando a TV liga** (queda de energia): a TV abre pela cópia local, segue com o último painel e confere o servidor a cada minuto; quando ele volta, a exibição recomeça sozinha com conta, painel e proxies.
 
-**Quem cria contas** (`CONTAS_CADASTRO`): `aberto` (padrão) deixa qualquer pessoa criar conta pela aba **Criar conta**; `fechado` some com a aba e só os administradores (`CONTAS_ADMIN`) criam contas, na janela **Administração**. Os logins de `CONTAS_ADMIN` ainda podem se cadastrar com o cadastro fechado, para o primeiro administrador entrar. **Painel exposto na internet: use `fechado`**, senão qualquer um cria conta e guarda mídia no servidor.
+**Administrador inicial:** na primeira subida sem nenhum administrador, o servidor cria a conta `admin` (ou `CONTAS_ADMIN_INICIAL`) com uma senha aleatória **temporária**, gravada só em `dados/contas/admin-inicial.txt` (modo 600; o log mostra o caminho, não a senha). Ao entrar, a troca da senha é obrigatória: até lá a conta não abre painéis, mídia nem administração. Depois da troca o arquivo é apagado. Uma conta já existente com o nome `admin` nunca é promovida (usa outro nome).
 
-Na janela **Administração** (só administradores): criar conta, **Nova senha** (senha temporária para quem esqueceu; desconecta as TVs da conta), **apagar conta** (com painéis, mídia e proxies) e autorizar proxies. A senha temporária aparece uma vez para o administrador repassar, e a pessoa é lembrada de trocá-la ao entrar.
+```sh
+cat dados/contas/admin-inicial.txt        # no servidor, antes do primeiro acesso
+```
+
+**Quem cria contas:** o cadastro começa **fechado**. O administrador abre ou fecha na janela **Administração** (chave "Permitir que novas pessoas criem conta"), e a escolha fica guardada em `dados/contas/config.json`. `CONTAS_CADASTRO=aberto` só muda o valor inicial. Com o cadastro aberto, qualquer pessoa que abrir o painel cria conta e guarda mídia no servidor: num painel exposto na internet, deixe fechado. Os logins de `CONTAS_ADMIN` são reservados: só o administrador cria a conta deles (senão quem se cadastrasse primeiro com o nome viraria administrador).
+
+Na janela **Administração** (só administradores): abrir/fechar o cadastro, criar conta, **Nova senha** (senha temporária para quem esqueceu; desconecta as TVs da conta), **apagar conta** (com painéis, mídia e proxies) e autorizar proxies. A senha temporária aparece uma vez para o administrador repassar, e a pessoa é lembrada de trocá-la ao entrar.
 
 | Segurança | Como |
 |---|---|
 | Senha | `scrypt` com sal próprio por usuário; comparação em tempo constante; o tempo de resposta não revela se o usuário existe |
 | Sessão | token aleatório guardado no servidor só como hash; cookie `HttpOnly`, `SameSite=Lax` e `Secure` em https |
 | CSRF | toda escrita exige o cabeçalho `X-GTI: 1` (outro site não consegue enviar) |
-| Força bruta | 8 erros por usuário e 20 por IP em 15 min → espera; no máximo 5 contas novas por IP por hora |
-| Cadastro | `CONTAS_CADASTRO=fechado`: contas só pelo administrador. Aberto: teto de contas (`CONTAS_MAX`, 500), 50 painéis por usuário, 512 KB por configuração, mídia por usuário (`CONTAS_MIDIA_MB`, 500) e total do servidor (`CONTAS_MIDIA_TOTAL_MB`, 2048) |
+| Força bruta | 8 tentativas por usuário e 20 por IP em 15 min → espera (a tentativa conta antes de conferir a senha: pedidos simultâneos não passam do limite); no máximo 5 contas novas por IP por hora |
+| Senha temporária | administrador inicial, conta criada ou senha redefinida pelo administrador: só troca a senha até trocar |
+| Arquivos | `dados/contas` só do dono (pasta 700, arquivos 600): hash das senhas, sessões e tokens do Grafana não ficam legíveis a outros usuários do host |
+| Página | CSP com o hash dos scripts inline (texto injetado não executa), `X-Frame-Options`, `Cross-Origin-Opener-Policy`; HSTS quando o proxy reverso avisa https |
+| Conexões | pedido precisa chegar inteiro em 30 s (só o envio de mídia autenticado tem 30 min); no máximo 60 telas (SSE) por conta |
+| Cadastro | fechado por padrão: contas só pelo administrador. Aberto: teto de contas (`CONTAS_MAX`, 500), 50 painéis por usuário, 512 KB por configuração, mídia por usuário (`CONTAS_MIDIA_MB`, 500) e total do servidor (`CONTAS_MIDIA_TOTAL_MB`, 2048) |
 | Isolamento | cada usuário só vê os próprios painéis e mídias; a configuração é validada no servidor pela mesma função do navegador |
 
 Precisa da pasta de dados gravável (`/dados`, uid 1000): sem ela o botão **Entrar** não aparece (`/api/info` → `"contas": false`).

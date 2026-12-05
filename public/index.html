@@ -191,7 +191,7 @@ input.bad{border-color:var(--red)}
 .px-grade{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px}.px-grade .f small{color:var(--mut);font-size:12px;line-height:1.4}
 .px-grade .largo{grid-column:1/-1}#px-form.generico .so-grafana{display:none}
 .px-ck{display:flex!important;gap:7px;align-items:center;font-size:13px!important;font-weight:500!important;color:var(--txt)!important;letter-spacing:0!important;cursor:pointer}
-.px-ck input{width:auto;height:auto;margin:0}#adm-lista .px-ck{white-space:nowrap}.px-ck.hidden{display:none!important}
+.px-ck input{width:auto;height:auto;margin:0}#adm-lista .px-ck{white-space:nowrap}.adm-cad{margin:4px 0 2px}#ct-dentro.temporaria .nao-temp{display:none!important}.px-ck.hidden{display:none!important}
 @media (max-width:640px){.px-grade{grid-template-columns:1fr}}
 .ct-abas{display:flex;gap:6px;margin-bottom:14px;padding:4px;border-radius:10px;background:var(--bg);border:1px solid var(--line)}
 .ct-abas button{flex:1;height:32px;border-radius:7px;color:var(--mut);font-weight:600}.ct-abas button.on{background:var(--panel2);color:var(--txt)}
@@ -271,16 +271,16 @@ input.bad{border-color:var(--red)}
     </form>
     <div id="ct-dentro" class="hidden">
       <p class="dica">Conectado como <b id="ct-quem"></b>. Painel nesta tela: <b id="ct-atual">nenhum</b>.</p>
-      <ul id="ct-lista" class="sy-lista"></ul>
-      <div class="sy-linha"><input id="ct-novo" placeholder="Nome do novo painel (ex.: TV Sala NOC)" maxlength="60"><button class="btn" id="ct-criar">Guardar a configuração atual</button></div>
-      <p class="dica">Abrir um painel troca a configuração desta tela pela dele. Com um painel aberto, cada <b>Salvar</b> vai para o servidor e chega às outras TVs que usam o mesmo painel.</p>
-      <p class="dica aviso-px hidden" id="ct-temp">Você entrou com uma senha temporária dada pelo administrador: troque-a abaixo.</p>
+      <ul id="ct-lista" class="sy-lista nao-temp"></ul>
+      <div class="sy-linha nao-temp"><input id="ct-novo" placeholder="Nome do novo painel (ex.: TV Sala NOC)" maxlength="60"><button class="btn" id="ct-criar">Guardar a configuração atual</button></div>
+      <p class="dica nao-temp">Abrir um painel troca a configuração desta tela pela dele. Com um painel aberto, cada <b>Salvar</b> vai para o servidor e chega às outras TVs que usam o mesmo painel.</p>
+      <p class="dica aviso-px hidden" id="ct-temp">Você entrou com uma senha temporária: troque-a abaixo para usar a conta (painéis, mídia e proxies ficam bloqueados até lá).</p>
       <details class="ct-senha"><summary>Alterar senha</summary>
         <div class="sy-linha"><input id="ct-atual-s" type="password" placeholder="Senha atual" autocomplete="current-password"><input id="ct-nova-s" type="password" placeholder="Senha nova (mín. 8)" autocomplete="new-password"><button class="btn sm" id="ct-trocar">Trocar</button></div>
         <p class="dica">Trocar a senha desconecta as outras TVs desta conta.</p>
       </details>
-      <div class="sy-linha"><button class="btn sm hidden" id="ct-px">Proxies de dashboards</button><button class="btn sm hidden" id="ct-adm">Administração</button></div>
-      <div class="box-f"><button class="btn ghost sm" id="ct-solta">Usar esta tela sem painel</button><button class="btn ghost sm" id="ct-sair">Sair</button></div>
+      <div class="sy-linha nao-temp"><button class="btn sm hidden" id="ct-px">Proxies de dashboards</button><button class="btn sm hidden" id="ct-adm">Administração</button></div>
+      <div class="box-f"><button class="btn ghost sm nao-temp" id="ct-solta">Usar esta tela sem painel</button><button class="btn ghost sm" id="ct-sair">Sair</button></div>
     </div>
   </div>
 </div>
@@ -315,8 +315,10 @@ input.bad{border-color:var(--red)}
 <!-- administracao: quem pode criar proxies -->
 <div class="modal hidden" id="adm" role="dialog" aria-modal="true" aria-labelledby="adm-t">
   <div class="box">
-    <div class="box-h"><div><h3 id="adm-t">Administração</h3><p>Contas do painel e quem pode criar proxies de dashboards. Retirar a autorização desliga os proxies da conta na hora (eles ficam guardados). Administradores são definidos em CONTAS_ADMIN no servidor.</p></div>
+    <div class="box-h"><div><h3 id="adm-t">Administração</h3><p>Cadastro de contas, senhas e quem pode criar proxies de dashboards. Retirar a autorização de proxies desliga os da conta na hora (eles ficam guardados).</p></div>
       <button class="ico" data-fechar title="Fechar (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <label class="px-ck adm-cad"><input type="checkbox" id="adm-cadastro"> Permitir que novas pessoas criem conta (aba <b>Criar conta</b>)</label>
+    <p class="dica">Desligado (recomendado), só um administrador cria contas, aqui embaixo.</p>
     <p class="dica aviso-px hidden" id="adm-senha" role="status"></p>
     <ul id="adm-lista" class="sy-lista"></ul>
     <div class="sy-linha"><input id="adm-novo" placeholder="Usuário da nova conta" maxlength="32" autocapitalize="none" spellcheck="false"><button class="btn sm" id="adm-criar">Criar conta</button></div>
@@ -1006,7 +1008,7 @@ function aplicarDoServidor(dados, avisar) {
 function ouvirPainel() {
   if (fontePainel) fontePainel.close();
   fontePainel = null;
-  if (!CONTA || !PAINEL) return;
+  if (!CONTA || !PAINEL || CONTA.senhaTemporaria) return;   // senha temporaria: o servidor recusa ate trocar
   let primeira = true;
   fontePainel = new EventSource(`api/paineis/${PAINEL.id}/eventos`);   // reconecta sozinho se a rede cair
   fontePainel.onmessage = e => {
@@ -1121,6 +1123,7 @@ $("#px-lista").onclick = async e => {
 };
 async function desenharAdm() {
   try {
+    $("#adm-cadastro").checked = (await api("api/admin/config", {cache: "no-store"})).cadastro;
     const {usuarios} = await api("api/admin/usuarios", {cache: "no-store"});
     $("#adm-lista").innerHTML = usuarios.map(u => `<li><div class="px-info"><b>${esc(u.login)}</b>${u.admin ? ' <span class="tag">administrador</span>' : ""}<br>
       <small>${u.paineis} painel(is) · ${u.proxies} proxy(s) · ${(u.midia_bytes / 1048576).toFixed(1)} MB de mídia · desde ${new Date(u.criado).toLocaleDateString("pt-BR")}</small></div>
@@ -1150,6 +1153,12 @@ $("#adm-criar").onclick = async () => {
   try { const r = await apiConta("api/admin/usuarios", {method: "POST", body: JSON.stringify({login})}); $("#adm-novo").value = ""; mostrarSenhaAdm(r.login, r.senha); desenharAdm(); }
   catch (er) { toast("Não criou: " + er.message, "err"); }
 };
+$("#adm-cadastro").onchange = async e => {
+  const c = e.target;
+  try { const r = await apiConta("api/admin/config", {method: "PUT", body: JSON.stringify({cadastro: c.checked})}); CADASTRO_ON = r.cadastro;
+        toast(r.cadastro ? "Cadastro aberto: qualquer pessoa que abrir o painel pode criar conta" : "Cadastro fechado: só administradores criam contas", r.cadastro ? "err" : "ok"); }
+  catch (er) { c.checked = !c.checked; toast("Não alterou: " + er.message, "err"); }
+};
 $("#adm-novo").onkeydown = e => { if (e.key === "Enter") $("#adm-criar").click(); };
 $("#adm-lista").onchange = async e => {
   const c = e.target.closest("[data-login]"); if (!c) return;
@@ -1175,7 +1184,7 @@ function mostrarConta() {
   document.querySelectorAll(".ct-abas button").forEach(b => { b.classList.toggle("on", b.dataset.aba === abaConta); b.setAttribute("aria-selected", b.dataset.aba === abaConta); });
   $("#ct-px").classList.toggle("hidden", !(CONTA && CONTA.podeProxy)); $("#ct-adm").classList.toggle("hidden", !(CONTA && CONTA.admin));
   if (!CONTA) { if (!CADASTRO_ON) $("#ct-dica").textContent = "Sem entrar, o painel continua funcionando, guardado só neste navegador. Conta: peça ao administrador."; return; }
-  $("#ct-temp").classList.toggle("hidden", !CONTA.senhaTemporaria);
+  $("#ct-temp").classList.toggle("hidden", !CONTA.senhaTemporaria); $("#ct-dentro").classList.toggle("temporaria", !!CONTA.senhaTemporaria);
   if (CONTA.senhaTemporaria) $(".ct-senha").open = true;
   $("#ct-quem").textContent = CONTA.login; $("#ct-atual").textContent = PAINEL ? PAINEL.nome : "nenhum";
   $("#ct-lista").innerHTML = CONTA.paineis.length ? CONTA.paineis.map(p => `<li class="${PAINEL && PAINEL.id === p.id ? "atual" : ""}" data-id="${esc(p.id)}">
@@ -1207,8 +1216,9 @@ $("#ct-fora").onsubmit = async e => {
     await apiConta(abaConta === "criar" ? "api/conta/registrar" : "api/conta/entrar", {method: "POST", body: JSON.stringify({login, senha})});
     $("#ct-senha").value = $("#ct-conf").value = "";
     await atualizarConta();
+    if (CONTA && CONTA.senhaTemporaria) { mostrarConta(); abrirModal("#conta"); return toast("Senha temporária: troque-a agora em Alterar senha", "err"); }
     toast(abaConta === "criar" ? "Conta criada. Guarde a configuração atual como um painel." : `Bem-vindo, ${login}. Abra um dos seus painéis.`);
-    if (abaConta !== "criar" && CONTA.paineis.length === 1 && !PAINEL) abrirPainel(CONTA.paineis[0].id);
+    if (abaConta !== "criar" && CONTA && CONTA.paineis.length === 1 && !PAINEL) abrirPainel(CONTA.paineis[0].id);
   } catch (er) { toast(er.message, "err"); }
   finally { b.disabled = false; }
 };

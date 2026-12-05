@@ -12,7 +12,7 @@ const {pipeline} = require("stream/promises");
 const {Transform} = require("stream");
 const U = require("./public/util.js");
 
-const LOGIN = /^[a-z0-9][a-z0-9._-]{2,31}$/;
+const LOGIN = /^(?!(?:constructor|prototype)$)[a-z0-9][a-z0-9._-]{2,31}$/;
 const MIN_SENHA = 8, MAX_SENHA = 200;
 const SESSAO_DIAS = 180, COOKIE = "gti_sessao";
 // arquivoPaineis: teto do paineis.json de cada usuario (lido inteiro a cada pedido): passou, as versoes mais antigas saem.
@@ -21,33 +21,44 @@ const LIM = {contas: +process.env.CONTAS_MAX || 500, paineis: 50, cfg: 512 * 102
              midiaArquivo: 100 * 1024 * 1024, midiaUsuario: (+process.env.CONTAS_MIDIA_MB || 500) * 1024 * 1024,
              midiaTotal: (+process.env.CONTAS_MIDIA_TOTAL_MB || 2048) * 1024 * 1024};   // cadastro aberto: teto do servidor
 const SCRYPT = {N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024};
+// o que torna a senha recusada (ou null): curta demais, longa demais, igual ao usuario ou um caractere repetido
+const senhaFraca = (senha, login) => senha.length < MIN_SENHA ? `no mínimo ${MIN_SENHA} caracteres` : senha.length > MAX_SENHA ? "longa demais"
+  : senha.toLowerCase() === login ? "não pode ser igual ao nome de usuário" : /^(.)\1+$/.test(senha) ? "fraca demais (um caractere repetido)" : null;
 
-const ID = /^[\w-]{1,64}$/;
+// "__proto__", "constructor"...: nunca viram chave (com eles um usuario poluia o Object.prototype do processo inteiro)
+const ID = /^(?!(?:__proto__|constructor|prototype)$)[\w-]{1,64}$/;
 const agora = () => Date.now();
 const hash = t => crypto.createHash("sha256").update(t).digest("hex");
 const scrypt = (senha, sal) => new Promise((ok, erro) => crypto.scrypt(senha, sal, 32, SCRYPT, (e, k) => e ? erro(e) : ok(k)));
 const semModo = c => ({layout: c.layout, tela: c.tela, quadrants: c.quadrants});
 
-// Administradores (CONTAS_ADMIN=login1,login2): autorizam quais contas podem criar proxies de dashboards.
+// Administradores: o administrador inicial (criado sozinho na primeira subida, senha em contas/admin-inicial.txt) e as
+// contas de CONTAS_ADMIN=login1,login2. Abrem/fecham o cadastro, criam e apagam contas e autorizam proxies.
 // opcoes.proxies: controle dos proxies de usuario do proxy.js (null = recurso desligado no servidor).
 const NOME_PROXY = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/;
 const RESERVADOS = new Set(["www", "api", "admin", "painel", "proxy", "mail", "smtp", "ftp", "ns1", "ns2"]);
 function criar(dadosDir, log = console.log, opcoes = {}) {
   const PX = opcoes.proxies || null;
   const ADMINS = new Set(String(opcoes.admins ?? process.env.CONTAS_ADMIN ?? "").split(",").map(s => s.trim().toLowerCase()).filter(Boolean));
-  // CONTAS_CADASTRO=fechado: so o administrador cria contas (os logins de CONTAS_ADMIN ainda podem se cadastrar: e assim
-  // que o primeiro administrador entra). Painel exposto na internet: feche, senao qualquer um cria conta e envia midia.
-  const CADASTRO = String(opcoes.cadastro ?? process.env.CONTAS_CADASTRO ?? "aberto").trim().toLowerCase() !== "fechado";
+  // Cadastro de novas contas: FECHADO por padrao; o administrador abre e fecha na janela Administracao (fica em
+  // contas/config.json). CONTAS_CADASTRO=aberto so muda o valor inicial, antes de o administrador escolher.
+  const CADASTRO_INICIAL = String(opcoes.cadastro ?? process.env.CONTAS_CADASTRO ?? "fechado").trim().toLowerCase() === "aberto";
   const BASE = path.join(dadosDir, "contas");
   let ativo = false;
-  try { fs.mkdirSync(BASE, {recursive: true}); fs.accessSync(BASE, fs.constants.W_OK); ativo = true; }
+  try { fs.mkdirSync(BASE, {recursive: true, mode: 0o700}); fs.chmodSync(BASE, 0o700); fs.accessSync(BASE, fs.constants.W_OK); ativo = true; }
   catch (e) { log(`contas desligadas: ${BASE} sem permissao de gravacao (${e.code})`); }
 
   // ---------- arquivos JSON com gravacao atomica ----------
-  const ler = (arq, padrao) => { try { return JSON.parse(fs.readFileSync(arq, "utf8")); } catch { return padrao; } };
-  const gravar = (arq, obj) => { const tmp = arq + ".tmp"; fs.writeFileSync(tmp, JSON.stringify(obj)); fs.renameSync(tmp, arq); };
-  const ARQ_US = path.join(BASE, "usuarios.json"), ARQ_SES = path.join(BASE, "sessoes.json");
-  const usuarios = ativo ? ler(ARQ_US, {}) : {};       // login -> {id, sal, chave, criado}
+  // objetos de chave->valor sem prototipo: usuarios["constructor"] ou paineis["__proto__"] sao so "nao existe"
+  const nulo = o => Object.assign(Object.create(null), o && typeof o === "object" && !Array.isArray(o) ? o : {});
+  const ler = (arq, padrao) => { try { return nulo(JSON.parse(fs.readFileSync(arq, "utf8"))); } catch { return nulo(padrao); } };
+  // dados so do dono (uid 1000): senhas (hash), sessoes e tokens do Grafana nao ficam legiveis a outros usuarios do host
+  const gravar = (arq, obj) => { const tmp = arq + ".tmp"; fs.writeFileSync(tmp, JSON.stringify(obj), {mode: 0o600}); fs.renameSync(tmp, arq); };
+  const ARQ_US = path.join(BASE, "usuarios.json"), ARQ_SES = path.join(BASE, "sessoes.json"), ARQ_CFG = path.join(BASE, "config.json");
+  const ARQ_ADMIN = path.join(BASE, "admin-inicial.txt");
+  const usuarios = ativo ? ler(ARQ_US, {}) : {};       // login -> {id, sal, chave, criado, admin?, senhaTemporaria?}
+  const config = ativo ? ler(ARQ_CFG, {}) : {};
+  const cadastroAberto = () => typeof config.cadastro === "boolean" ? config.cadastro : CADASTRO_INICIAL;
   const sessoes = ativo ? ler(ARQ_SES, {}) : {};       // hash(token) -> {id, login, criado, visto}
   const pastaUs = id => path.join(BASE, id);
   const arqPaineis = id => path.join(pastaUs(id), "paineis.json");
@@ -65,7 +76,11 @@ function criar(dadosDir, log = console.log, opcoes = {}) {
     janelas.set(chave, l);
     return l.length >= max;
   }
-  const marcar = chave => (janelas.get(chave) || janelas.set(chave, []).get(chave)).push(agora());
+  const marcar = chave => {
+    if (!janelas.has(chave) && janelas.size >= 50000) janelas.delete(janelas.keys().next().value);   // teto de memoria: sai a mais antiga
+    (janelas.get(chave) || janelas.set(chave, []).get(chave)).push(agora());
+  };
+  const desmarcar = chave => janelas.get(chave)?.pop();
   setInterval(() => { const t = agora(); for (const [k, l] of janelas) if (!l.some(x => t - x < 3600e3)) janelas.delete(k); }, 600e3).unref();
 
   // ---------- sessao ----------
@@ -103,8 +118,8 @@ function criar(dadosDir, log = console.log, opcoes = {}) {
       n -= Buffer.byteLength(JSON.stringify(alvo.versoes.pop())) + 1;
       if (n <= LIM.arquivoPaineis) { txt = JSON.stringify(p); n = Buffer.byteLength(txt); }
     }
-    fs.mkdirSync(pastaUs(id), {recursive: true});
-    const tmp = arqPaineis(id) + ".tmp"; fs.writeFileSync(tmp, txt); fs.renameSync(tmp, arqPaineis(id));
+    fs.mkdirSync(pastaUs(id), {recursive: true, mode: 0o700});
+    const tmp = arqPaineis(id) + ".tmp"; fs.writeFileSync(tmp, txt, {mode: 0o600}); fs.renameSync(tmp, arqPaineis(id));
     return true;
   }
   const CHEIO = {erro: "a conta passou do espaço para configurações: apague painéis que não usa"};
@@ -120,6 +135,7 @@ function criar(dadosDir, log = console.log, opcoes = {}) {
     Object.assign(u, {sal: sal.toString("base64"), chave: (await scrypt(senha, sal)).toString("base64")});
     if (temporaria) u.senhaTemporaria = true; else delete u.senhaTemporaria;
     gravar(ARQ_US, usuarios);
+    if (!temporaria && u.admin) fs.rmSync(ARQ_ADMIN, {force: true});   // senha do administrador inicial ja trocada
   }
   async function novaConta(login, senha, temporaria) {
     const sal = crypto.randomBytes(16), chave = (await scrypt(senha, sal)).toString("base64");
@@ -133,11 +149,11 @@ function criar(dadosDir, log = console.log, opcoes = {}) {
   const nomeValido = n => String(n || "").trim().replace(/\s+/g, " ").slice(0, 60);
 
   // ---------- proxies de dashboards do usuario (so contas autorizadas pelo administrador) ----------
-  const ehAdmin = login => ADMINS.has(login);
+  const ehAdmin = login => !!usuarios[login] && (usuarios[login].admin === true || ADMINS.has(login));
   const podeProxy = u => !!u && (ehAdmin(u.login) || !!u.podeProxy);
   const arqProxies = id => path.join(pastaUs(id), "proxies.json");
   const lerProxies = id => ler(arqProxies(id), {});
-  const gravarProxies = (id, p) => { fs.mkdirSync(pastaUs(id), {recursive: true}); gravar(arqProxies(id), p); };
+  const gravarProxies = (id, p) => { fs.mkdirSync(pastaUs(id), {recursive: true, mode: 0o700}); gravar(arqProxies(id), p); };
   const nomesProxy = new Map();   // nome (subdominio) -> "uid/pid": unico entre todos os usuarios
   const ligar = (uid, pid, p, on) => { if (PX) PX.definir(`${uid}/${pid}`, on ? p : null); };
   if (ativo) for (const u of Object.values(usuarios)) for (const [pid, p] of Object.entries(lerProxies(u.id))) {
@@ -181,6 +197,22 @@ function criar(dadosDir, log = console.log, opcoes = {}) {
     return p;
   }
 
+  // ---------- administrador inicial ----------
+  // Nenhuma conta administradora: cria uma (login "admin", ou outro livre) com senha aleatoria temporaria, que vai so para
+  // contas/admin-inicial.txt (dono uid 1000, modo 600) e para o log o caminho dele. Nunca promove uma conta ja existente
+  // (alguem pode ter se cadastrado como "admin" com o cadastro aberto). O arquivo some quando a senha e trocada.
+  async function garantirAdmin() {
+    if (!ativo || Object.values(usuarios).some(u => ehAdmin(u.login))) return;
+    const login = [process.env.CONTAS_ADMIN_INICIAL, "admin", "administrador"].map(x => String(x || "").trim().toLowerCase())
+      .find(x => LOGIN.test(x) && !usuarios[x]) || "admin-" + crypto.randomBytes(3).toString("hex");
+    const senha = senhaNova() + senhaNova();   // 24 caracteres
+    const u = await novaConta(login, senha, true); u.admin = true; gravar(ARQ_US, usuarios);
+    fs.writeFileSync(ARQ_ADMIN, `Administrador inicial do painel GTI-UIT\nusuario: ${login}\nsenha temporaria: ${senha}\n` +
+      "Entre no painel com estes dados: a troca da senha e pedida no primeiro acesso e este arquivo e apagado em seguida.\n", {mode: 0o600});
+    log(`administrador inicial criado: usuario "${login}"; senha temporaria em ${ARQ_ADMIN}`);
+  }
+  const pronto = garantirAdmin().catch(e => log("administrador inicial: " + e.message));
+
   // ---------- midia no servidor ----------
   // uso por usuario: varre a pasta so na 1a vez e depois so soma/subtrai (antes cada envio varria a midia de TODOS)
   const uso = new Map();
@@ -203,7 +235,7 @@ function criar(dadosDir, log = console.log, opcoes = {}) {
     // (o navegador so mostraria "Failed to fetch")
     const contar = new Transform({transform(c, _, cb) { n += c.length; cb(null, n > max ? undefined : c); }});
     try {
-      await pipeline(req, contar, fs.createWriteStream(tmp, {flags: "wx"}));
+      await pipeline(req, contar, fs.createWriteStream(tmp, {flags: "wx", mode: 0o600}));
       if (n > max) throw Object.assign(new Error("arquivo grande demais ou sem espaço na conta"), {st: 413});
       fs.renameSync(tmp, destino); return n;
     } catch (e) { fs.rm(tmp, {force: true}, () => {}); throw e; }
@@ -237,10 +269,12 @@ function criar(dadosDir, log = console.log, opcoes = {}) {
       // ----- conta -----
       if (caminho === "/api/conta/registrar" && req.method === "POST") {
         const b = await jsonCorpo(req, 4096), login = String(b.login || "").trim().toLowerCase(), senha = String(b.senha || "");
-        if (!CADASTRO && !ehAdmin(login)) return json(res, 403, {erro: "cadastro fechado: peça uma conta ao administrador"}), true;
+        if (!cadastroAberto()) return json(res, 403, {erro: "cadastro fechado: peça uma conta ao administrador"}), true;
+        // login de CONTAS_ADMIN ainda sem conta: quem se cadastrasse com ele viraria administrador. So o administrador cria
+        if (ADMINS.has(login)) return json(res, 403, {erro: "este usuário é reservado: peça ao administrador"}), true;
         if (estourou("reg:" + ip, 5, 3600e3)) return json(res, 429, {erro: "muitas contas criadas deste endereço; tente mais tarde"}), true;
         if (!LOGIN.test(login)) return json(res, 400, {erro: "usuário: 3 a 32 caracteres (letras minúsculas, números, ponto, hífen ou _)"}), true;
-        if (senha.length < MIN_SENHA || senha.length > MAX_SENHA) return json(res, 400, {erro: `senha: no mínimo ${MIN_SENHA} caracteres`}), true;
+        const ruim = senhaFraca(senha, login); if (ruim) return json(res, 400, {erro: "senha: " + ruim}), true;
         if (usuarios[login]) return json(res, 409, {erro: "este usuário já existe"}), true;
         if (Object.keys(usuarios).length >= LIM.contas) return json(res, 507, {erro: "limite de contas do servidor atingido"}), true;
         marcar("reg:" + ip);
@@ -251,14 +285,16 @@ function criar(dadosDir, log = console.log, opcoes = {}) {
       }
       if (caminho === "/api/conta/entrar" && req.method === "POST") {
         const b = await jsonCorpo(req, 4096), login = String(b.login || "").trim().toLowerCase(), senha = String(b.senha || "");
+        // usuario fora do formato nao existe: responde sem scrypt e sem guardar a string (era chave sem teto no mapa)
+        if (!LOGIN.test(login) || senha.length > MAX_SENHA) return json(res, 401, {erro: "usuário ou senha incorretos"}), true;
         if (estourou("ip:" + ip, 20, 900e3) || estourou("us:" + login, 8, 900e3)) return json(res, 429, {erro: "muitas tentativas; aguarde 15 minutos"}), true;
+        // a tentativa conta ja: 60 pedidos ao mesmo tempo passavam todos pela conferencia antes do 1o scrypt terminar
+        marcar("ip:" + ip); marcar("us:" + login);
         const u = usuarios[login];
         // sempre calcula o scrypt (mesmo sem usuario): o tempo de resposta nao revela se o login existe
         const chave = await scrypt(senha, u ? Buffer.from(u.sal, "base64") : Buffer.alloc(16));
-        if (!u || !crypto.timingSafeEqual(chave, Buffer.from(u.chave, "base64"))) {
-          marcar("ip:" + ip); marcar("us:" + login);
-          return json(res, 401, {erro: "usuário ou senha incorretos"}), true;
-        }
+        if (!u || !crypto.timingSafeEqual(chave, Buffer.from(u.chave, "base64"))) return json(res, 401, {erro: "usuário ou senha incorretos"}), true;
+        desmarcar("ip:" + ip); desmarcar("us:" + login);   // acertou: nao conta como erro
         abrirSessao(res, req, u);
         return json(res, 200, {login, paineis: resumo(lerPaineis(u.id))}), true;
       }
@@ -269,6 +305,9 @@ function criar(dadosDir, log = console.log, opcoes = {}) {
         return json(res, 200, {ok: true}), true;
       }
       if (!s) return json(res, 401, {erro: "não está conectado"}), true;
+      // senha temporaria (administrador inicial, conta criada ou senha redefinida pelo administrador): so troca a senha
+      if (usuarios[s.login].senhaTemporaria && !(caminho === "/api/conta" && req.method === "GET") && caminho !== "/api/conta/senha")
+        return json(res, 403, {erro: "troque a senha temporária antes de continuar (Sua conta → Alterar senha)", trocarSenha: true}), true;
       if (caminho === "/api/conta" && req.method === "GET") return json(res, 200, {login: s.login, paineis: resumo(lerPaineis(s.id)), midia_bytes: usoMidia(s.id), midia_limite: LIM.midiaUsuario,
         admin: ehAdmin(s.login), senhaTemporaria: !!usuarios[s.login].senhaTemporaria, podeProxy: !!PX && podeProxy(usuarios[s.login]), proxyModelo: PX ? PX.modelo : null}), true;
       // ----- proxies de dashboards da conta -----
@@ -322,6 +361,15 @@ function criar(dadosDir, log = console.log, opcoes = {}) {
         if (ma && !ma[1] && req.method === "GET") return json(res, 200, {usuarios: Object.values(usuarios).sort((a, b) => a.login.localeCompare(b.login)).map(u => ({
           login: u.login, criado: u.criado, admin: ehAdmin(u.login), podeProxy: podeProxy(u), senhaTemporaria: !!u.senhaTemporaria, proxies: Object.keys(lerProxies(u.id)).length,
           paineis: Object.keys(lerPaineis(u.id)).length, midia_bytes: usoMidia(u.id)}))}), true;
+        if (caminho === "/api/admin/config") {   // cadastro de novas contas aberto ou fechado
+          if (req.method === "GET") return json(res, 200, {cadastro: cadastroAberto()}), true;
+          if (req.method !== "PUT") return json(res, 405, {erro: "método não permitido"}), true;
+          const b = await jsonCorpo(req, 4096);
+          if (typeof b.cadastro !== "boolean") return json(res, 400, {erro: "cadastro: true ou false"}), true;
+          config.cadastro = b.cadastro; gravar(ARQ_CFG, config);
+          log(`admin ${s.login}: cadastro de contas ${b.cadastro ? "aberto" : "fechado"}`);
+          return json(res, 200, {cadastro: cadastroAberto()}), true;
+        }
         if (ma && !ma[1] && req.method === "POST") {   // cria a conta com senha temporaria (cadastro fechado)
           const b = await jsonCorpo(req, 4096), login = String(b.login || "").trim().toLowerCase();
           if (!LOGIN.test(login)) return json(res, 400, {erro: "usuário: 3 a 32 caracteres (letras minúsculas, números, ponto, hífen ou _)"}), true;
@@ -332,7 +380,7 @@ function criar(dadosDir, log = console.log, opcoes = {}) {
         }
         if (ma && ma[1] && req.method === "DELETE") {
           const u = usuarios[ma[1]]; if (!u) return json(res, 404, {erro: "usuário não encontrado"}), true;
-          if (ehAdmin(u.login)) return json(res, 400, {erro: "administradores (CONTAS_ADMIN) não podem ser apagados por aqui"}), true;
+          if (ehAdmin(u.login)) return json(res, 400, {erro: "contas de administrador não podem ser apagadas por aqui"}), true;
           for (const [pid, p] of Object.entries(lerProxies(u.id))) { ligar(u.id, pid, null, false); nomesProxy.delete(p.nome); }
           delete usuarios[u.login]; gravar(ARQ_US, usuarios);
           encerrarSessoes(u.id); uso.delete(u.id);
@@ -359,12 +407,12 @@ function criar(dadosDir, log = console.log, opcoes = {}) {
       }
       if (caminho === "/api/conta/senha" && req.method === "POST") {
         const b = await jsonCorpo(req, 4096), u = usuarios[s.login];
+        const nova = String(b.nova || ""), ruim = senhaFraca(nova, s.login); if (ruim) return json(res, 400, {erro: "senha nova: " + ruim}), true;
         if (estourou("us:" + s.login, 8, 900e3)) return json(res, 429, {erro: "muitas tentativas; aguarde 15 minutos"}), true;
-        if (!crypto.timingSafeEqual(await scrypt(String(b.atual || ""), Buffer.from(u.sal, "base64")), Buffer.from(u.chave, "base64"))) {
-          marcar("us:" + s.login); return json(res, 401, {erro: "senha atual incorreta"}), true;
-        }
-        const nova = String(b.nova || "");
-        if (nova.length < MIN_SENHA || nova.length > MAX_SENHA) return json(res, 400, {erro: `senha nova: no mínimo ${MIN_SENHA} caracteres`}), true;
+        marcar("us:" + s.login);
+        if (String(b.atual || "").length > MAX_SENHA || !crypto.timingSafeEqual(await scrypt(String(b.atual || ""), Buffer.from(u.sal, "base64")), Buffer.from(u.chave, "base64")))
+          return json(res, 401, {erro: "senha atual incorreta"}), true;
+        desmarcar("us:" + s.login);
         await definirSenha(u, nova, false);
         encerrarSessoes(s.id, hash(lerCookie(req)));   // troca de senha derruba as outras sessoes (TV esquecida, senha vazada), SSE incluido
         return json(res, 200, {ok: true}), true;
@@ -390,6 +438,8 @@ function criar(dadosDir, log = console.log, opcoes = {}) {
         const p = paineis[pid];
         if (!p) return json(res, 404, {erro: "painel não encontrado"}), true;
         if (extra === "eventos" && req.method === "GET") {
+          let abertos = 0; for (const [k2, l] of ouvintes) if (k2.startsWith(s.id + "/")) abertos += l.size;
+          if (abertos >= 60) return json(res, 429, {erro: "conexões demais desta conta (máx. 60 telas exibindo)"}), true;   // 1500 SSE de uma conta: +30 MB
           res.writeHead(200, {"Content-Type": "text/event-stream", "Cache-Control": "no-store", "X-Accel-Buffering": "no"});
           res.write(`data: ${JSON.stringify({cfg: p.cfg, nome: p.nome, t: p.t})}\n\n`);
           res.sessao = hash(lerCookie(req));
@@ -433,10 +483,11 @@ function criar(dadosDir, log = console.log, opcoes = {}) {
           const livreConta = LIM.midiaUsuario - usoMidia(s.id), livreServidor = LIM.midiaTotal - usoTotal();
           if (tam > livreConta) return recusar(req, res, 507, {erro: "espaço de mídia da conta esgotado"}), true;
           if (tam > livreServidor) return recusar(req, res, 507, {erro: "espaço de mídia do servidor esgotado; avise o administrador"}), true;
-          fs.mkdirSync(dir, {recursive: true});
+          fs.mkdirSync(dir, {recursive: true, mode: 0o700});
           const destino = path.join(dir, nomeFinal);
           let antes = 0; try { antes = fs.statSync(destino).size; } catch {}
           // sem Content-Length (envio em partes), o teto vale durante a leitura
+          req.estender?.();   // envio de conta autenticada: prazo longo para o corpo (rede lenta); os demais pedidos tem 30 s
           const n = await receberArquivo(req, destino, Math.min(LIM.midiaArquivo, livreConta + antes, livreServidor + antes));
           uso.set(s.id, usoMidia(s.id) - antes + n);
           return json(res, 201, {nome: nomeFinal, url: "api/midia/" + nomeFinal, tamanho: n}), true;
@@ -478,7 +529,7 @@ function criar(dadosDir, log = console.log, opcoes = {}) {
   }
 
   function fechar() { if (ativo && sesSujo) gravar(ARQ_SES, sessoes); for (const l of ouvintes.values()) for (const o of l) o.end(); }
-  return {rota, ativo: () => ativo, cadastro: () => CADASTRO, fechar};
+  return {rota, ativo: () => ativo, cadastro: () => ativo && cadastroAberto(), pronto, fechar};
 }
 
 module.exports = {criar, LOGIN, COOKIE};
