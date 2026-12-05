@@ -911,7 +911,7 @@ $("#sy-criar").onclick = () => { entrarSala(novaSala(), true); toast("Sala criad
 $("#sy-entrar").onclick = async () => {
   const pin = $("#sy-pin").value.replace(/\D/g, "");
   if (pin.length !== 6) return toast("Digite os 6 dígitos do PIN", "err");
-  const b = $("#sy-entrar"); b.disabled = true;
+  const b = $("#sy-entrar"); b.disabled = true; avisoLento("Conferindo o PIN…");
   try {
     const p = await chavesDoPin(pin), {blob} = await api(`api/pin/${p.id}`, {cache: "no-store"});
     const {sala: s} = await decifrar(p.chave, blob);
@@ -922,8 +922,10 @@ $("#sy-entrar").onclick = async () => {
 };
 $("#sy-pin").onkeydown = e => { if (e.key === "Enter") $("#sy-entrar").click(); };
 $("#sy-copiar").onclick = async () => { try { await navigator.clipboard.writeText($("#sy-link").value); toast("Link copiado"); } catch { $("#sy-link").select(); toast("Selecionado: use Ctrl+C"); } };
+// painel em http (sem Web Crypto): o PIN e calculado em JavaScript e leva alguns segundos
+const avisoLento = txt => { if (!(window.crypto && crypto.subtle)) toast(txt + " (alguns segundos neste navegador)"); };
 $("#sy-gerar").onclick = async () => {
-  const b = $("#sy-gerar"), v = $("#sy-pinv"); b.disabled = true;
+  const b = $("#sy-gerar"), v = $("#sy-pinv"); b.disabled = true; avisoLento("Gerando o PIN…");
   try {
     const pin = novoPin(), p = await chavesDoPin(pin);
     await api(`api/pin/${p.id}`, {method: "PUT", body: await cifrar(p.chave, {sala})});
