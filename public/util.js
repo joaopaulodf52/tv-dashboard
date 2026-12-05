@@ -68,7 +68,8 @@
   }
 
   // Link valido: http(s) ou arquivo enviado para a biblioteca ("midia/123-logo.png")
-  const urlOk = u => /^https?:\/\/\S+$/i.test(u) || /^midia\/[\w.-]+$/.test(u);
+  // link http(s), midia deste navegador ou fixa (midia/<nome>) ou midia da conta no servidor (api/midia/<nome>)
+  const urlOk = u => /^https?:\/\/\S+$/i.test(u) || /^(api\/)?midia\/[\w.-]+$/.test(u);
 
   // "imagem" | "video" | "pagina" pela extensao (arquivo enviado ou link direto para o arquivo)
   function tipoMidia(url) {

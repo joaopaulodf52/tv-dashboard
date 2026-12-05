@@ -302,6 +302,55 @@ quadrants:
   const PX2 = require("./proxy").lerConfig({PROXY_1_DESTINO: "http://g.interno:3000", PROXY_1_TIPO: "grafana", PROXY_1_AUTOFIT: "1", PROXY_1_OCULTAR: "nada"});
   assert.deepStrictEqual([PX2.sites[0].autofit, PX2.sites[0].ocultar, PX2.sites[0].semLogo], [true, [], true]);
 
+  // ---------- contas: paineis e midia no servidor, login opcional ----------
+  assert.strictEqual(info.contas, true);
+  const conta = (cookie = "") => (caminho, op = {}) => fetch(url(caminho), {...op, headers: {"X-GTI": "1", "Content-Type": "application/json", ...(cookie ? {Cookie: cookie} : {}), ...(op.headers || {})}});
+  const anon = conta();
+  const pegaCookie = r => (r.headers.get("set-cookie") || "").split(";")[0];
+  assert.strictEqual((await anon("/api/conta")).status, 401);
+  assert.strictEqual((await anon("/api/conta/registrar", {method: "POST", body: JSON.stringify({login: "AB", senha: "12345678"})})).status, 400);       // login curto
+  assert.strictEqual((await anon("/api/conta/registrar", {method: "POST", body: JSON.stringify({login: "noc.sede", senha: "curta"})})).status, 400);     // senha curta
+  assert.strictEqual((await fetch(url("/api/conta/registrar"), {method: "POST", body: JSON.stringify({login: "noc.sede", senha: "senha-forte-1"})})).status, 403);  // sem X-GTI (CSRF)
+  const reg = await anon("/api/conta/registrar", {method: "POST", body: JSON.stringify({login: "NOC.Sede", senha: "senha-forte-1"})});
+  assert.strictEqual(reg.status, 201); assert.strictEqual((await reg.json()).login, "noc.sede");
+  const ck1 = pegaCookie(reg); assert.match(reg.headers.get("set-cookie"), /HttpOnly; SameSite=Lax/);
+  assert.strictEqual((await anon("/api/conta/registrar", {method: "POST", body: JSON.stringify({login: "noc.sede", senha: "outra-senha-9"})})).status, 409);
+  assert.strictEqual((await anon("/api/conta/entrar", {method: "POST", body: JSON.stringify({login: "noc.sede", senha: "errada!!"})})).status, 401);
+  const ent = await anon("/api/conta/entrar", {method: "POST", body: JSON.stringify({login: "noc.sede", senha: "senha-forte-1"})});
+  assert.strictEqual(ent.status, 200); const ck2 = pegaCookie(ent);       // "TV remota": outra sessao do mesmo usuario
+  const pc = conta(ck1), tvc = conta(ck2);
+  const usuariosJson = fs.readFileSync(path.join(DADOS, "contas", "usuarios.json"), "utf8");
+  assert.ok(!usuariosJson.includes("senha-forte-1") && !fs.readFileSync(path.join(DADOS, "contas", "sessoes.json"), "utf8").includes(ck1.split("=")[1]));  // so hash
+  const novo = await (await pc("/api/paineis", {method: "POST", body: JSON.stringify({nome: "TV Sala NOC", cfg: {layout: 2, mode: "display", quadrants: [{links: [{title: "W", url: "https://g/d/x", duration: 30}]}]}})})).json();
+  assert.ok(novo.id); assert.strictEqual(novo.cfg.mode, undefined); assert.strictEqual(novo.cfg.layout, 2);   // o modo e de cada tela
+  assert.deepStrictEqual((await (await tvc("/api/conta")).json()).paineis.map(p => p.nome), ["TV Sala NOC"]);
+  // a TV ouve o painel; o PC salva; a TV recebe
+  const abT = new AbortController(), evT = await fetch(url(`/api/paineis/${novo.id}/eventos`), {headers: {Cookie: ck2}, signal: abT.signal});
+  const lt = evT.body.getReader(); assert.match(dec.decode((await lt.read()).value), /"layout":2/);
+  await pc(`/api/paineis/${novo.id}`, {method: "PUT", body: JSON.stringify({cfg: {layout: 3, quadrants: []}})});
+  assert.match(dec.decode((await lt.read()).value), /"layout":3/); abT.abort();
+  assert.strictEqual((await (await pc(`/api/paineis/${novo.id}/versoes`)).json()).versoes.length, 2);
+  // midia: envia no PC, aparece na TV, video com Range
+  const up = await pc("/api/midia/video.mp4", {method: "PUT", headers: {"Content-Type": "application/octet-stream", "X-Nome": "Vídeo Institucional.mp4"}, body: Buffer.from("0123456789")});
+  const mid = await up.json(); assert.strictEqual(up.status, 201); assert.match(mid.url, /^api\/midia\/\d+-video-institucional\.mp4$/);
+  assert.ok(U.urlOk(mid.url));
+  assert.deepStrictEqual((await (await tvc("/api/midia")).json()).midia.map(m => m.url), [mid.url]);
+  const parte = await fetch(url("/" + mid.url), {headers: {Cookie: ck2, Range: "bytes=2-5"}});
+  assert.strictEqual(parte.status, 206); assert.strictEqual(await parte.text(), "2345");
+  assert.strictEqual((await fetch(url("/" + mid.url))).status, 401);                          // sem sessao, nao ve
+  assert.strictEqual((await pc("/api/midia/x.exe", {method: "PUT", body: "x"})).status, 400);   // so imagem/video
+  // outro usuario nao ve nada do primeiro
+  const outro = pegaCookie(await anon("/api/conta/registrar", {method: "POST", body: JSON.stringify({login: "recepcao", senha: "senha-forte-2"})}));
+  assert.strictEqual((await conta(outro)(`/api/paineis/${novo.id}`)).status, 404);
+  assert.strictEqual((await fetch(url("/" + mid.url), {headers: {Cookie: outro}})).status, 404);
+  // troca de senha derruba as outras sessoes; sair encerra a sessao
+  assert.strictEqual((await pc("/api/conta/senha", {method: "POST", body: JSON.stringify({atual: "senha-forte-1", nova: "senha-nova-123"})})).status, 200);
+  assert.strictEqual((await tvc("/api/conta")).status, 401); assert.strictEqual((await pc("/api/conta")).status, 200);
+  await pc("/api/conta/sair", {method: "POST"}); assert.strictEqual((await pc("/api/conta")).status, 401);
+  // limite de tentativas por usuario
+  const tent = []; for (let k = 0; k < 9; k++) tent.push((await anon("/api/conta/entrar", {method: "POST", body: JSON.stringify({login: "recepcao", senha: "errada-" + k})})).status);
+  assert.deepStrictEqual([tent[0], tent.at(-1)], [401, 429]);
+
   // ---------- salas em disco e versoes: sobrevivem ao reinicio ----------
   const sala2 = U.novaSala(), [sid2, k2] = sala2.split(".");
   const v1 = await U.cifrar(k2, {layout: 1}), v2 = await U.cifrar(k2, {layout: 2}), v3 = await U.cifrar(k2, {layout: 3});
