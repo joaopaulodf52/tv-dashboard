@@ -240,24 +240,48 @@
   // (no link da TV ela vai depois do #, que o navegador nao envia ao servidor)
   const SALA = /^[\w-]{22}\.[\w-]{43}$/;
   const novaSala = () => b64(aleatorio(16)) + "." + b64(aleatorio(32));
+  // Web Crypto (crypto.subtle) so existe em pagina segura (https ou localhost). Painel aberto em http pelo IP:
+  // usa cripto.js (AES-256-GCM e PBKDF2-SHA256 da biblioteca auditada noble), carregado so nesse caso. O formato e
+  // o mesmo (iv + cifra + tag de 16 bytes; mesmos bytes do PBKDF2): TV em http e navegador em https usam a mesma sala.
+  const temNativo = () => !!(globalThis.crypto && globalThis.crypto.subtle) && !globalThis.FORCAR_CRIPTO_JS;
+  let carregando = null;
+  function alternativa() {
+    if (globalThis.CriptoAlternativa) return Promise.resolve(globalThis.CriptoAlternativa);
+    if (typeof document === "undefined") { require("./cripto.js"); return Promise.resolve(globalThis.CriptoAlternativa); }   // testes (Node)
+    return carregando || (carregando = new Promise((ok, erro) => {
+      const s = document.createElement("script"); s.src = "cripto.js";
+      s.onload = () => ok(globalThis.CriptoAlternativa);
+      s.onerror = () => { carregando = null; erro(new Error("não carregou a criptografia do painel (cripto.js)")); };
+      document.head.appendChild(s);
+    }));
+  }
   const chaveAes = (k, uso) => crypto.subtle.importKey("raw", deB64(k), "AES-GCM", false, [uso]);
   async function cifrar(chave, obj) {
-    const iv = aleatorio(12);
-    const c = await crypto.subtle.encrypt({name: "AES-GCM", iv}, await chaveAes(chave, "encrypt"), new TextEncoder().encode(JSON.stringify(obj)));
-    return b64(iv) + "." + b64(new Uint8Array(c));
+    const iv = aleatorio(12), dados = new TextEncoder().encode(JSON.stringify(obj));
+    const c = temNativo() ? new Uint8Array(await crypto.subtle.encrypt({name: "AES-GCM", iv}, await chaveAes(chave, "encrypt"), dados))
+                          : (await alternativa()).gcm(deB64(chave), iv).encrypt(dados);
+    return b64(iv) + "." + b64(c);
   }
   async function decifrar(chave, blob) {  // chave errada ou blob adulterado: rejeita (GCM autentica)
     const [iv, c] = String(blob).split(".");
-    const p = await crypto.subtle.decrypt({name: "AES-GCM", iv: deB64(iv)}, await chaveAes(chave, "decrypt"), deB64(c));
+    const p = temNativo() ? await crypto.subtle.decrypt({name: "AES-GCM", iv: deB64(iv)}, await chaveAes(chave, "decrypt"), deB64(c))
+                          : (await alternativa()).gcm(deB64(chave), deB64(iv)).decrypt(deB64(c));
     return JSON.parse(new TextDecoder().decode(p));
   }
   // PIN de 6 digitos: so para parear (o convite vale 5 min). PBKDF2 gera 48 bytes: 16 = endereco do convite, 32 = chave dele.
   // O salt e fixo porque quem entra so conhece o PIN.
   const novoPin = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, "0");
+  const SAL_PIN = "gti-uit/pin/v1", RODADAS_PIN = 600000;
   async function chavesDoPin(pin) {
-    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(String(pin)), "PBKDF2", false, ["deriveBits"]);
-    const b = new Uint8Array(await crypto.subtle.deriveBits(
-      {name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode("gti-uit/pin/v1"), iterations: 600000}, base, 384));
+    const senha = new TextEncoder().encode(String(pin)), sal = new TextEncoder().encode(SAL_PIN);
+    let b;
+    if (temNativo()) {
+      const base = await crypto.subtle.importKey("raw", senha, "PBKDF2", false, ["deriveBits"]);
+      b = new Uint8Array(await crypto.subtle.deriveBits({name: "PBKDF2", hash: "SHA-256", salt: sal, iterations: RODADAS_PIN}, base, 384));
+    } else {   // em JavaScript leva alguns segundos (de proposito: torna caro adivinhar o PIN); Async nao trava a tela
+      const a = await alternativa();
+      b = await a.pbkdf2Async(a.sha256, senha, sal, {c: RODADAS_PIN, dkLen: 48});
+    }
     return {id: b64(b.slice(0, 16)), chave: b64(b.slice(16))};
   }
 

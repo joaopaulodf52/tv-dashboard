@@ -193,6 +193,15 @@ quadrants:
   assert.deepStrictEqual(await U.decifrar(chave, blob), cfgS);
   await assert.rejects(U.decifrar(U.novaSala().split(".")[1], blob));            // chave errada nao abre
   await assert.rejects(U.decifrar(chave, blob.slice(0, -2) + (blob.endsWith("AA") ? "BB" : "AA")));  // adulterado nao abre
+  // painel em http (sem Web Crypto): cripto.js (noble) tem de ser compativel byte a byte com o Web Crypto
+  globalThis.FORCAR_CRIPTO_JS = true;
+  const blobJs = await U.cifrar(chave, cfgS);
+  assert.deepStrictEqual(await U.decifrar(chave, blob), cfgS);                 // JS abre o que o nativo cifrou
+  await assert.rejects(U.decifrar(U.novaSala().split(".")[1], blob));          // e recusa chave errada
+  const pinJs = await U.chavesDoPin("123456");
+  globalThis.FORCAR_CRIPTO_JS = false;
+  assert.deepStrictEqual(await U.decifrar(chave, blobJs), cfgS);               // nativo abre o que o JS cifrou
+  assert.deepStrictEqual(pinJs, await U.chavesDoPin("123456"));                // mesmo PIN -> mesmo convite
   assert.match(U.novoPin(), /^\d{6}$/);
   const p1 = await U.chavesDoPin("123456");
   assert.deepStrictEqual(p1, await U.chavesDoPin("123456")); assert.notStrictEqual(p1.id, (await U.chavesDoPin("123457")).id);

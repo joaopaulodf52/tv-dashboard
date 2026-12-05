@@ -240,6 +240,8 @@ Não há API de configuração em texto claro nem de mídia. As rotas de sala s�
 
 ## Sincronizar TVs (salas)
 
+> **Painel aberto em http (ex.: `http://<ip>:8080`):** o navegador só oferece a criptografia nativa (Web Crypto) em página segura (https ou `localhost`). Sem ela, o painel carrega `cripto.js` (AES-256-GCM e PBKDF2-SHA256 da biblioteca auditada [noble](https://paulmillr.com/noble), MIT) e cifra exatamente igual: TV em http e navegador em https usam a mesma sala. O PIN leva alguns segundos para ser calculado nesse modo (é proposital: torna caro adivinhá-lo).
+
 Clique em **Sincronizar** → **Criar sala com a configuração atual**. Para levar a sala a outro navegador, há dois jeitos:
 
 - **Link da TV** (`https://seu-painel/tv#…`): abra em qualquer navegador. Ele entra na sala e já começa a exibição. Bom para deixar salvo na TV.
