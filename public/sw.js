@@ -1,8 +1,8 @@
 // Service worker do painel: guarda a pagina para a TV abrir mesmo com o servidor fora do ar
 // (TV que liga antes da rede, servidor reiniciando). Rede primeiro: com servidor no ar, sempre a versao nova;
-// a copia so e usada se a rede falhar ou demorar mais de 4 s. API (salas, info) nunca vai para o cache.
-const CACHE = "painel-v3";   // trocar o nome descarta as copias da versao anterior
-const BASICO = ["./", "midia/codevasf-logo.svg", "cripto.js"];
+// a copia so e usada se a rede falhar ou demorar mais de 4 s. API (contas, info) nunca vai para o cache.
+const CACHE = "painel-v4";   // trocar o nome descarta as copias da versao anterior
+const BASICO = ["./", "midia/codevasf-logo.svg"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(BASICO)).catch(() => {}).then(() => self.skipWaiting()));

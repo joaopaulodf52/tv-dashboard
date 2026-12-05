@@ -12,6 +12,6 @@ services:
       - path: .env
         required: false
     volumes:
-      - ./dados:/dados   # salas de sincronizacao (cifradas) e versoes anteriores; sobrevive a atualizacao
+      - ./dados:/dados   # contas (paineis com versoes e midia); sobrevive a atualizacao. Dono uid 1000
       # - ./certs/ca.pem:/certs/ca.pem:ro   # CA extra para o https do destino (ex.: cadeia ICP-Brasil/interna)
     mem_limit: 128m

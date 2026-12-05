@@ -2,7 +2,7 @@ FROM node:22-alpine
 WORKDIR /app
 COPY server.js proxy.js contas.js ./
 COPY public ./public
-# /dados: salas de sincronizacao cifradas e suas versoes (monte um volume para sobreviver a atualizacoes)
+# /dados: contas, paineis com versoes e midia (monte um volume gravavel pelo uid 1000)
 RUN mkdir -p /dados && chown node:node /dados
 ENV NODE_ENV=production PORT=3000 DADOS_DIR=/dados
 USER node

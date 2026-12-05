@@ -20,7 +20,7 @@ catch { document.documentElement.dataset.tema = "escuro"; }</script>
 *{box-sizing:border-box;margin:0}
 html,body{height:100%}
 body{background:var(--bg);color:var(--txt);font:15px/1.5 "Inter","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;-webkit-font-smoothing:antialiased}
-button,input,textarea{font:inherit;color:inherit}
+button,input{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none}
 .hidden{display:none!important}
 
@@ -33,7 +33,7 @@ button{cursor:pointer;border:0;background:none}
 .brand h1{font-size:18px;font-weight:700;letter-spacing:-.01em}.brand p{font-size:12.5px;color:var(--mut)}
 .btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px;border-radius:10px;font-weight:600;font-size:14px;border:1px solid var(--line2);background:var(--panel2);transition:background var(--t),border-color var(--t),transform var(--t),box-shadow var(--t);white-space:nowrap}
 .btn:hover{background:var(--panel3);border-color:#40516f}.btn:active{transform:translateY(1px)}
-.btn:focus-visible,.ico:focus-visible,input:focus-visible,textarea:focus-visible,.layout:focus-visible,.seg button:focus-visible,.mid:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.btn:focus-visible,.ico:focus-visible,input:focus-visible,.layout:focus-visible,.seg button:focus-visible,.mid:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .btn svg{width:17px;height:17px}
 .btn.primary{background:var(--blue);border-color:var(--blue);color:#fff;box-shadow:0 6px 18px #4f8cff33}.btn.primary:hover{background:var(--blue2)}
 .btn.go{background:var(--green);border-color:var(--green);color:#03140b;box-shadow:0 6px 18px #2fbf7133}.btn.go:hover{background:var(--green2)}
@@ -97,8 +97,6 @@ input.bad{border-color:var(--red)}
 .box.larga{width:min(1040px,94vw)}
 .box-h{display:flex;align-items:flex-start;gap:12px;margin-bottom:14px}.box-h>div{margin-right:auto}
 .box h3{font-size:17px;margin-bottom:4px}.box p{color:var(--mut);font-size:13.5px}
-textarea{width:100%;height:46vh;resize:vertical;padding:14px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font:13px/1.55 ui-monospace,"Cascadia Code",Consolas,monospace;tab-size:2}
-textarea:focus{outline:none;border-color:var(--blue)}
 .box-f{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;margin-top:14px}.box-f .esq{margin-right:auto;display:flex;gap:10px;flex-wrap:wrap}
 /* biblioteca de midia */
 .drop{border:1.5px dashed var(--line2);border-radius:12px;padding:18px;display:flex;align-items:center;gap:14px;transition:border-color var(--t),background var(--t);margin-bottom:14px}
@@ -173,14 +171,13 @@ textarea:focus{outline:none;border-color:var(--blue)}
 :root[data-tema=claro] input:focus{background:#fff}
 :root[data-tema=claro] .modal{background:rgba(20,26,38,.35)}
 :root[data-tema=claro] .mid .th{background:#e9edf3}
-#sync .box{width:min(560px,94vw)}#conta .box{width:min(520px,94vw)}
+#conta .box{width:min(520px,94vw)}
 .ct-abas{display:flex;gap:6px;margin-bottom:14px;padding:4px;border-radius:10px;background:var(--bg);border:1px solid var(--line)}
 .ct-abas button{flex:1;height:32px;border-radius:7px;color:var(--mut);font-weight:600}.ct-abas button.on{background:var(--panel2);color:var(--txt)}
 #conta .f{margin-top:10px}#conta .f label{display:block;font-size:12.5px;color:var(--mut);margin-bottom:5px}
 .ct-senha{margin-top:14px;font-size:13px}.ct-senha summary{cursor:pointer;color:var(--mut)}
 #ct-lista li b{font-weight:600}#ct-lista li.atual{background:#4f8cff14}.sy-linha{display:flex;gap:10px;align-items:center;margin-top:10px}.sy-linha .btn{flex:none}
-#sy-pinv{font:700 26px ui-monospace,Consolas,monospace;letter-spacing:.25em;user-select:all}#sy-criar{width:100%;justify-content:center}
-#b-sync.on{color:var(--green);border-color:var(--green)}#b-conta.on{color:var(--blue);border-color:var(--blue)}
+#b-conta.on{color:var(--blue);border-color:var(--blue)}
 #b-conta-t{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.brand{flex:none}.top{flex-wrap:wrap;row-gap:10px;justify-content:flex-end}
 .btn.ico-t{width:40px;padding:0;justify-content:center;font-size:12.5px;font-weight:700}
 @media (max-width:980px){.layouts{grid-template-columns:repeat(2,minmax(0,1fr))}.areas,.enq{grid-template-columns:1fr}.top{flex-wrap:wrap;padding:14px 16px}.wrap{padding:20px 16px}}
@@ -195,9 +192,7 @@ textarea:focus{outline:none;border-color:var(--blue)}
     <a class="btn ghost" href="manual.html" target="_blank" rel="noopener" title="Como usar o painel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/></svg>Manual</a>
     <button class="btn ghost ico-t" id="b-tema" title="Tema claro" aria-label="Tema claro"></button>
     <button class="btn ghost" id="b-midia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>Mídia</button>
-    <button class="btn ghost" id="b-sync" title="Sincronizar com outras TVs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16m0 4v-4h-4"/></svg><span id="b-sync-t">Sincronizar</span></button>
     <button class="btn ghost hidden" id="b-conta" title="Entrar para guardar e carregar painéis no servidor"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span id="b-conta-t">Entrar</span></button>
-    <button class="btn ghost" id="b-io"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>Importar / Exportar</button>
     <button class="btn primary" id="b-save"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/></svg>Salvar</button>
     <button class="btn go" id="b-start"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>Iniciar exibição</button>
   </header>
@@ -226,20 +221,6 @@ textarea:focus{outline:none;border-color:var(--blue)}
   <button id="b-back" title="Configurar (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
 </div>
 
-<!-- importar / exportar -->
-<div class="modal hidden" id="modal" role="dialog" aria-modal="true" aria-labelledby="m-t">
-  <div class="box">
-    <div class="box-h"><div><h3 id="m-t">Importar / Exportar configuração</h3>
-      <p>Baixe um backup ou leve a configuração para outro navegador ou TV. Para importar, cole ou abra um arquivo .yml ou .json e clique em Aplicar. Imagens e vídeos não vão no arquivo: envie de novo no outro navegador.</p></div>
-      <div class="seg" id="m-fmt"><button data-f="yaml" class="on">YAML</button><button data-f="json">JSON</button></div></div>
-    <textarea id="m-txt" spellcheck="false"></textarea>
-    <div class="box-f">
-      <div class="esq"><button class="btn ghost sm" id="m-down">Baixar arquivo</button><button class="btn ghost sm" id="m-open">Abrir arquivo…</button><button class="btn ghost sm" id="m-copy">Copiar</button></div>
-      <button class="btn" id="m-cancel">Cancelar</button><button class="btn primary" id="m-apply">Aplicar e salvar</button></div>
-    <input type="file" id="m-file" accept=".yml,.yaml,.json,text/yaml,application/json" class="hidden">
-  </div>
-</div>
-
 <!-- biblioteca de midia -->
 <div class="modal hidden" id="midia" role="dialog" aria-modal="true" aria-labelledby="md-t">
   <div class="box larga">
@@ -257,7 +238,7 @@ textarea:focus{outline:none;border-color:var(--blue)}
 <!-- conta: login opcional, paineis guardados no servidor -->
 <div class="modal hidden" id="conta" role="dialog" aria-modal="true" aria-labelledby="ct-t">
   <div class="box">
-    <div class="box-h"><div><h3 id="ct-t">Entrar</h3><p id="ct-sub">Guarde seus painéis no servidor e carregue-os em qualquer TV, sem exportar arquivo.</p></div>
+    <div class="box-h"><div><h3 id="ct-t">Entrar</h3><p>Guarde seus painéis no servidor e carregue-os em qualquer TV.</p></div>
       <button class="ico" id="ct-x" title="Fechar (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
     <form id="ct-fora" autocomplete="on" novalidate>
       <div class="ct-abas" role="tablist"><button type="button" role="tab" data-aba="entrar" class="on" aria-selected="true">Entrar</button><button type="button" role="tab" data-aba="criar" aria-selected="false">Criar conta</button></div>
@@ -277,31 +258,6 @@ textarea:focus{outline:none;border-color:var(--blue)}
         <p class="dica">Trocar a senha desconecta as outras TVs desta conta.</p>
       </details>
       <div class="box-f"><button class="btn ghost sm" id="ct-solta">Usar esta tela sem painel</button><button class="btn ghost sm" id="ct-sair">Sair</button></div>
-    </div>
-  </div>
-</div>
-<!-- sala de sincronizacao -->
-<div class="modal hidden" id="sync" role="dialog" aria-modal="true" aria-labelledby="sy-t">
-  <div class="box">
-    <div class="box-h"><div><h3 id="sy-t">Sincronizar TVs</h3>
-      <p>Navegadores na mesma sala recebem cada alteração na hora. A configuração é cifrada neste navegador antes de sair: o servidor só repassa dados embaralhados, sem a chave. A sala fica guardada (cifrada) no servidor com as últimas versões, para sobreviver a reinícios e permitir desfazer. Imagens e vídeos enviados não vão junto.</p></div>
-      <button class="ico" id="sy-x" title="Fechar (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-    <div id="sy-fora">
-      <button class="btn primary" id="sy-criar">Criar sala com a configuração atual</button>
-      <p class="dica">Ou entre numa sala que já existe com o PIN gerado no outro navegador:</p>
-      <div class="sy-linha"><input id="sy-pin" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="PIN de 6 dígitos"><button class="btn" id="sy-entrar">Entrar na sala</button></div>
-      <p class="dica">Ao entrar, a configuração deste navegador é trocada pela da sala.</p>
-    </div>
-    <div id="sy-dentro" class="hidden">
-      <p class="dica" id="sy-status"></p>
-      <p class="dica">Link da TV: abra em qualquer navegador e ele já entra na sala e começa a exibição. Quem tiver o link entra na sala: trate como senha.</p>
-      <div class="sy-linha"><input id="sy-link" readonly><button class="btn sm" id="sy-copiar">Copiar</button></div>
-      <p class="dica">Sem copiar o link: gere um PIN e digite no outro navegador (vale 5 minutos).</p>
-      <div class="sy-linha"><button class="btn" id="sy-gerar">Gerar PIN</button><code id="sy-pinv" class="hidden"></code></div>
-      <p class="dica">Alguém salvou por engano? Veja as versões anteriores da sala e restaure uma (ela vai para todas as TVs).</p>
-      <div class="sy-linha"><button class="btn" id="sy-versoes">Versões anteriores</button></div>
-      <ul id="sy-lista" class="sy-lista hidden"></ul>
-      <div class="box-f"><button class="btn ghost sm" id="sy-sair">Sair da sala</button></div>
     </div>
   </div>
 </div>
@@ -329,8 +285,8 @@ const ICO = {
 };
 let cfg = padrao();
 // proxies de dashboards configurados no servidor (PROXY_N_* no .env): links desses sistemas abrem pela porta do proxy
-let PROXIES = [], SALAS_EM_DISCO = false, CONTAS_ON = false, CONTA = null;
-const infoServidor = api("api/info", {cache: "no-store"}).then(i => { PROXIES = i.proxies || []; SALAS_EM_DISCO = !!i.salasEmDisco; CONTAS_ON = !!i.contas; versaoAtual = i.versao || null; }).catch(() => {});
+let PROXIES = [], CONTAS_ON = false, CONTA = null;
+const infoServidor = api("api/info", {cache: "no-store"}).then(i => { PROXIES = i.proxies || []; CONTAS_ON = !!i.contas; versaoAtual = i.versao || null; }).catch(() => {});
 const final = u => paraEmbed(viaProxy(u, PROXIES, location));
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const temLinks = c => c.quadrants.slice(0, c.layout).some(q => q.links.some(l => urlOk(l.url)));
@@ -355,14 +311,14 @@ async function api(caminho, opcoes) {
 /* ---------- armazenamento: tudo fica no navegador de cada pessoa, nada vai para o servidor ---------- */
 const CHAVE = "gti-uit-config";
 // migracao unica: navegadores que guardaram com os nomes antigos passam a usar os novos (sem perder nada)
-for (const [velha, nova] of [["rotativo-config", CHAVE], ["rotativo-sala", "gti-uit-sala"]]) {
+for (const k of ["rotativo-sala", "gti-uit-sala"]) try { localStorage.removeItem(k); } catch {}   // salas de sincronizacao foram removidas
+for (const [velha, nova] of [["rotativo-config", CHAVE]]) {
   try { const v = localStorage.getItem(velha); if (v !== null) { if (localStorage.getItem(nova) === null) localStorage.setItem(nova, v); localStorage.removeItem(velha); } } catch {}
 }
 async function salvar(mode) {
   cfg.mode = mode; cfg = normalizar(cfg);
   try { localStorage.setItem(CHAVE, JSON.stringify(cfg)); }
   catch (e) { throw new Error("o navegador não deixou guardar (" + e.name + ")"); }
-  enviarSala();
   enviarPainel();
 }
 // imagens e videos: arquivos no IndexedDB; na tela viram enderecos blob: (validos so nesta aba)
@@ -533,41 +489,10 @@ $("#b-start").onclick = async () => {
   try { await salvar("display"); telaExibicao(); } catch (e) { toast("Não salvou: " + e.message, "err"); }
 };
 
-/* ---------- importar / exportar (YAML ou JSON) ---------- */
-let formato = "yaml";
-const exportavel = () => ({layout: cfg.layout, mode: cfg.mode, tela: cfg.tela, quadrants: cfg.quadrants});
-const textoExport = () => formato === "yaml" ? "# GTI-UIT: configuração\n" + paraYaml(exportavel()) + "\n" : JSON.stringify(exportavel(), null, 2);
-function mostrarFormato() {
-  document.querySelectorAll("#m-fmt button").forEach(b => b.classList.toggle("on", b.dataset.f === formato));
-  $("#m-txt").value = textoExport();
-}
+/* ---------- janelas (midia e conta) ---------- */
 const abrirModal = id => { $(id).classList.remove("hidden"); };
 const fecharModais = () => { document.querySelectorAll(".modal").forEach(m => m.classList.add("hidden")); escolhendo = null; };
-$("#b-io").onclick = () => { mostrarFormato(); abrirModal("#modal"); $("#m-txt").focus(); };
-$("#m-fmt").addEventListener("click", e => { const b = e.target.closest("[data-f]"); if (b) { formato = b.dataset.f; mostrarFormato(); } });
-$("#m-cancel").onclick = fecharModais;
 document.querySelectorAll(".modal").forEach(m => m.addEventListener("click", e => { if (e.target === m) fecharModais(); }));
-$("#m-copy").onclick = async () => { try { await navigator.clipboard.writeText($("#m-txt").value); toast("Copiado"); } catch { $("#m-txt").select(); toast("Selecionado: use Ctrl+C"); } };
-$("#m-down").onclick = () => {
-  const ext = formato === "yaml" ? "yml" : "json", a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([$("#m-txt").value], {type: formato === "yaml" ? "text/yaml" : "application/json"}));
-  a.download = `gti-uit-${new Date().toISOString().slice(0, 10)}.${ext}`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-};
-$("#m-open").onclick = () => $("#m-file").click();
-$("#m-file").onchange = async e => {
-  const f = e.target.files[0]; if (!f) return;
-  $("#m-txt").value = await f.text(); e.target.value = "";
-  formato = /\.json$/i.test(f.name) ? "json" : "yaml";
-  document.querySelectorAll("#m-fmt button").forEach(b => b.classList.toggle("on", b.dataset.f === formato));
-  toast(`"${f.name}" carregado: confira e clique em Aplicar`);
-};
-$("#m-apply").onclick = async () => {
-  let novo; try { novo = lerConfigTexto($("#m-txt").value); } catch (e) { return toast("Arquivo inválido: " + e.message, "err"); }
-  if (!novo || typeof novo !== "object" || Array.isArray(novo)) return toast("Arquivo inválido: esperado layout, tela e quadrants", "err");
-  const antes = cfg; cfg = novo;
-  try { await salvar("settings"); fecharModais(); telaConfig(); toast("Configuração importada"); }
-  catch (e) { cfg = antes; toast("Não aplicou: " + e.message, "err"); }
-};
 
 /* ---------- biblioteca de midia ---------- */
 let escolhendo = null;  // item (link) que vai receber a midia escolhida; null = so gerenciar
@@ -894,129 +819,12 @@ $("#b-tema").onclick = () => {
 aplicarTema();
 
 
-/* ---------- sala de sincronizacao (opcional): sem sala, nada disto roda ----------
-   Fluxo:
-   1. Criar sala: novaSala() gera "<id>.<chave>" (aleatorios). Fica em localStorage "gti-uit-sala".
-   2. Cada salvar() chama enviarSala(): cifra a config com a chave (AES-256-GCM) e faz PUT api/sala/<id>.
-      O servidor guarda so esse blob opaco (em memoria) e repassa a quem esta ouvindo.
-   3. ouvirSala() abre um EventSource (SSE) em api/sala/<id>: recebe o blob atual e cada alteracao,
-      decifra aqui, aplica e grava no localStorage SEM chamar salvar() (senao reenviaria em loop).
-   4. Entrar em outro navegador:
-      - link da TV /tv#<id>.<chave>: o # nunca vai ao servidor; a TV entra e ja abre a exibicao;
-      - PIN: chavesDoPin(PIN) -> {id, chave} de um convite que contem a sala, cifrado, guardado 5 min no servidor.
-   O "mode" (configurar/exibir) nao viaja: cada tela decide o seu. Conflito: vale o ultimo que salvou. */
-// A configuracao (menos o modo, que e de cada tela) vai cifrada com a chave da sala; o servidor nao tem a chave.
-const CHAVE_SALA = "gti-uit-sala";
-let sala = pref(CHAVE_SALA), fonte = null, tvLink = false, pinTimer = 0;
-if (sala && !SALA.test(sala)) sala = null;
-const partesSala = () => sala.split(".");
-const semModo = c => ({layout: c.layout, tela: c.tela, quadrants: c.quadrants});
-async function enviarSala() {
-  if (!sala) return;
-  const [id, k] = partesSala();
-  try { await api(`api/sala/${id}`, {method: "PUT", body: await cifrar(k, semModo(cfg))}); }
-  catch (e) { toast("Não sincronizou: " + e.message, "err"); }
-}
-function ouvirSala() {
-  if (fonte) fonte.close();
-  fonte = null; mostrarSala();
-  if (!sala) return;
-  const [id, k] = partesSala();
-  fonte = new EventSource(`api/sala/${id}`);
-  fonte.onopen = fonte.onerror = mostrarSala;  // o EventSource reconecta sozinho se a rede ou o servidor cair
-  fonte.onmessage = async e => {
-    let novo;
-    try { novo = normalizar({...await decifrar(k, e.data), mode: tvLink ? "display" : cfg.mode}); }
-    catch { return toast("Chegou uma configuração que não abre com a chave desta sala", "err"); }
-    const veioDoLink = tvLink; tvLink = false;
-    if (JSON.stringify(novo) === JSON.stringify(cfg)) return;  // eco do proprio envio
-    cfg = novo;
-    try { localStorage.setItem(CHAVE, JSON.stringify(cfg)); } catch {}
-    if (cfg.mode === "display" && temLinks(cfg)) telaExibicao(); else telaConfig();
-    toast(veioDoLink ? "Entrou na sala" : "Configuração atualizada pela sala");
-  };
-}
-function entrarSala(s, enviar) {
-  sala = s; pref(CHAVE_SALA, s);
-  if (enviar) enviarSala();
-  ouvirSala();
-}
-function mostrarSala() {
-  const on = !!sala, b = $("#b-sync");
-  b.classList.toggle("on", on); $("#b-sync-t").textContent = on ? "Em sala" : "Sincronizar";
-  $("#sy-fora").classList.toggle("hidden", on); $("#sy-dentro").classList.toggle("hidden", !on);
-  if (!on) return;
-  $("#sy-link").value = new URL("tv#" + sala, location.href).href;
-  $("#sy-status").textContent = fonte && fonte.readyState === 1 ? "● Conectado à sala: alterações salvas aqui vão para as outras TVs." : "○ Reconectando à sala…";
-}
-$("#b-sync").onclick = () => { mostrarSala(); abrirModal("#sync"); };
-$("#sy-x").onclick = fecharModais;
-$("#sy-criar").onclick = () => { entrarSala(novaSala(), true); toast("Sala criada"); };
-$("#sy-entrar").onclick = async () => {
-  const pin = $("#sy-pin").value.replace(/\D/g, "");
-  if (pin.length !== 6) return toast("Digite os 6 dígitos do PIN", "err");
-  const b = $("#sy-entrar"); b.disabled = true; avisoLento("Conferindo o PIN…");
-  try {
-    const p = await chavesDoPin(pin), {blob} = await api(`api/pin/${p.id}`, {cache: "no-store"});
-    const {sala: s} = await decifrar(p.chave, blob);
-    if (!SALA.test(s)) throw new Error("convite inválido");
-    $("#sy-pin").value = ""; entrarSala(s, false); toast("Entrou na sala");
-  } catch (e) { toast("Não entrou: " + (e.name === "OperationError" ? "PIN errado" : e.message), "err"); }
-  finally { b.disabled = false; }
-};
-$("#sy-pin").onkeydown = e => { if (e.key === "Enter") $("#sy-entrar").click(); };
-$("#sy-copiar").onclick = async () => { try { await navigator.clipboard.writeText($("#sy-link").value); toast("Link copiado"); } catch { $("#sy-link").select(); toast("Selecionado: use Ctrl+C"); } };
-// painel em http (sem Web Crypto): o PIN e calculado em JavaScript e leva alguns segundos
-const avisoLento = txt => { if (!(window.crypto && crypto.subtle)) toast(txt + " (alguns segundos neste navegador)"); };
-$("#sy-gerar").onclick = async () => {
-  const b = $("#sy-gerar"), v = $("#sy-pinv"); b.disabled = true; avisoLento("Gerando o PIN…");
-  try {
-    const pin = novoPin(), p = await chavesDoPin(pin);
-    await api(`api/pin/${p.id}`, {method: "PUT", body: await cifrar(p.chave, {sala})});
-    v.textContent = pin; v.classList.remove("hidden");
-    clearTimeout(pinTimer); pinTimer = setTimeout(() => v.classList.add("hidden"), 5 * 60e3);
-  } catch (e) { toast("Não gerou o PIN: " + e.message, "err"); }
-  finally { b.disabled = false; }
-};
-// versoes anteriores: o servidor devolve os blobs cifrados; aqui decifra, resume e restaura (salvar = vai para todas as TVs)
-$("#sy-versoes").onclick = async () => {
-  const ul = $("#sy-lista"), [id, k] = partesSala();
-  try {
-    const {versoes} = await api(`api/sala/${id}/versoes`, {cache: "no-store"});
-    const itens = [];
-    for (const v of versoes) {
-      try {
-        const c = normalizar(await decifrar(k, v.blob));
-        const n = c.quadrants.slice(0, c.layout).reduce((t, q) => t + q.links.length, 0);
-        itens.push({v, c, txt: `${new Date(v.t).toLocaleString()} — ${c.layout} ${c.layout === 1 ? "área" : "áreas"}, ${n} ${n === 1 ? "link" : "links"}`});
-      } catch {}
-    }
-    ul.innerHTML = itens.length ? itens.map((x, i) => `<li><span>${esc(x.txt)}</span>${x.v.atual ? "<small>atual</small>" : `<button class="btn sm" data-i="${i}">Restaurar</button>`}</li>`).join("")
-                                : `<li><span>Sem versões guardadas${SALAS_EM_DISCO ? "" : " (o servidor está sem pasta de dados: só a versão atual, em memória)"}.</span></li>`;
-    ul.classList.remove("hidden");
-    ul.onclick = async e => {
-      const b = e.target.closest("button[data-i]"); if (!b) return;
-      cfg = normalizar({...itens[b.dataset.i].c, mode: cfg.mode});
-      try { await salvar(cfg.mode); toast("Versão restaurada e enviada às TVs da sala"); fecharModais(); telaConfig(); }
-      catch (er) { toast("Não restaurou: " + er.message, "err"); }
-    };
-  } catch (e) { toast("Não leu as versões: " + e.message, "err"); }
-};
-$("#sy-sair").onclick = () => {
-  sala = null; try { localStorage.removeItem(CHAVE_SALA); } catch {}
-  $("#sy-pinv").classList.add("hidden"); ouvirSala(); toast("Saiu da sala: a configuração continua neste navegador");
-};
-// link da TV: /tv#<id>.<chave> (o # nunca vai para o servidor)
-if (/\/tv\/?$/.test(location.pathname) && SALA.test(location.hash.slice(1))) {
-  if (location.hash.slice(1) !== sala) tvLink = true;
-  sala = location.hash.slice(1); pref(CHAVE_SALA, sala);
-}
-
 /* ---------- conta (opcional): paineis com nome guardados no servidor ----------
    Sem conta, nada muda (configuracao so neste navegador). Conectado: "abrir" um painel traz a configuracao dele
    para esta tela; com painel aberto, cada salvar() manda ao servidor (PUT) e as TVs no mesmo painel recebem pelo
    SSE api/paineis/<id>/eventos. O modo (configurar/exibir) continua de cada tela. */
 const CHAVE_PAINEL = "gti-uit-painel";
+const semModo = c => ({layout: c.layout, tela: c.tela, quadrants: c.quadrants});   // o modo (configurar/exibir) e de cada tela
 let PAINEL = null, fontePainel = null, abaConta = "entrar";
 try { PAINEL = JSON.parse(pref(CHAVE_PAINEL) || "null"); } catch {}
 const apiConta = (c, op = {}) => api(c, {...op, headers: {"X-GTI": "1", "Content-Type": "application/json", ...(op.headers || {})}});
@@ -1063,7 +871,7 @@ function mostrarConta() {
   $("#ct-quem").textContent = CONTA.login; $("#ct-atual").textContent = PAINEL ? PAINEL.nome : "nenhum";
   $("#ct-lista").classList.toggle("hidden", false);
   $("#ct-lista").innerHTML = CONTA.paineis.length ? CONTA.paineis.map(p => `<li class="${PAINEL && PAINEL.id === p.id ? "atual" : ""}" data-id="${esc(p.id)}">
-      <span><b>${esc(p.nome)}</b><br><small>alterado em ${new Date(p.atualizado).toLocaleString()}</small></span>
+      <span><b>${esc(p.nome)}</b><br><small>alterado em ${new Date(p.atualizado).toLocaleString("pt-BR")}</small></span>
       ${PAINEL && PAINEL.id === p.id ? "<small>nesta tela</small>" : `<button class="btn sm" data-op="abrir">Abrir</button>`}
       <button class="ico" data-op="renomear" title="Renomear"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
       <button class="ico del" data-op="excluir" title="Excluir">${ICO.del}</button></li>`).join("")
@@ -1147,7 +955,6 @@ $("#ct-sair").onclick = async () => {
   catch (e) { toast("Não leu a configuração guardada (" + e.message + "): usando uma vazia", "err"); }
   try { await Promise.race([Promise.all([lerBiblioteca(), infoServidor]), new Promise(ok => setTimeout(ok, 3000))]); } catch {}  // nunca deixa a tela em branco esperando  // sem IndexedDB (janela anonima de alguns navegadores): so os links funcionam
   if (cfg.mode === "display" && temLinks(cfg)) telaExibicao(); else telaConfig();
-  ouvirSala();
   if (CONTAS_ON) atualizarConta(); else mostrarConta();   // conectado com painel: o SSE traz a versao mais nova
 })();
 </script>

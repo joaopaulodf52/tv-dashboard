@@ -2,7 +2,7 @@
 
 | Serviço | O que faz |
 |---|---|
-| `painel` | o GTI-UIT (build da raiz do repositório); salas em `./painel-dados` |
+| `painel` | o GTI-UIT (build da raiz do repositório); contas (painéis e mídia) em `./painel-dados` |
 | `grafana` | Grafana 12.4 com Business Charts e Business Text; dashboard **Monitor B3 · Ações e FIIs** provisionado (`grafana/dashboards/b3.json`, gerado por `grafana/gerar_dashboard.py`); acesso anônimo só leitura e `allow_embedding` para as TVs |
 | `db` | PostgreSQL 16; o Grafana lê com o papel `leitor` (só `SELECT`, `statement_timeout` 15 s) |
 | `coletor` | cotação do dia (brapi.dev, sem chave) a cada 5 min no pregão e histórico oficial da B3 (COTAHIST) |

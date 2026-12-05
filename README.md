@@ -3,15 +3,14 @@
 Tela de NOC para TVs e monitores da Codevasf. A tela é dividida em até 4 áreas, e cada área reveza sozinha entre links cadastrados (Zabbix, Grafana, GLPI...). Cada link tem o seu próprio tempo de exibição.
 
 - **Sem dependências:** o servidor usa só o módulo `http` do Node, e o front-end é um único `public/index.html`.
-- **Privado por navegador:** links, configuração (`localStorage`) e imagens/vídeos (IndexedDB) ficam só no navegador de quem cadastrou. O servidor só entrega a página e não guarda nada: outra pessoa, ou outro navegador, abre o painel vazio. Uma instância pública pode ser usada por várias pessoas sem que uma veja os dados da outra.
-- **Sincronizar TVs (opcional):** várias TVs ou navegadores numa mesma sala recebem cada alteração na hora. A configuração é cifrada no navegador antes de sair, e o servidor só guarda e repassa dados embaralhados, sem a chave (zero-knowledge). A sala fica em disco (`/dados`) com as últimas 20 versões: sobrevive a reinício e atualização, e uma alteração errada pode ser desfeita. Veja [Sincronizar TVs](#sincronizar-tvs-salas).
+- **Aberto, sem login obrigatório:** sem entrar, links, configuração (`localStorage`) e imagens/vídeos (IndexedDB) ficam só no navegador de quem cadastrou; outra pessoa, ou outro navegador, abre o painel vazio.
+- **Contas (opcional):** quem quiser clica em **Entrar** e guarda no servidor vários painéis com nome e as suas imagens/vídeos. Em qualquer TV: **Entrar → Abrir** o painel. Cada **Salvar** chega na hora às TVs que usam o mesmo painel, com as últimas 20 versões guardadas. Veja [Contas](#contas-painéis-guardados-no-servidor-opcional).
 - **Proxy de dashboards (opcional):** sistemas que não abrem dentro do painel (Grafana, Zabbix...) ou que perdem o login no iframe passam por uma porta do próprio painel, que libera o iframe e pode até dispensar o login da TV. Veja [Proxy de dashboards](#proxy-de-dashboards).
-- **Levar para a TV:** use **Importar / Exportar** (arquivo YAML ou JSON). Imagens e vídeos não vão no arquivo: envie de novo no navegador da TV.
 - **Retomada automática:** se a última tela foi a de exibição, ao reabrir naquele navegador os links já estão rodando.
 - **Feito para ficar ligado:** veja [Confiabilidade na TV](#confiabilidade-na-tv) (atualização sozinha a cada deploy, tela sempre acesa, recuperação de queda de rede, abre mesmo com o servidor fora).
 - **Mídia fixa:** o logo da Codevasf já vem na biblioteca de mídia, em todo navegador, e não pode ser apagado.
 - **Stack completa (`deploy/`):** painel + Grafana com o dashboard "Monitor B3" (ações e FIIs) + coletor de cotações. Veja [`deploy/README.md`](deploy/README.md).
-- **Limpar os dados do navegador** (ou janela anônima) apaga a configuração: guarde um backup pelo **Importar / Exportar**.
+- **Limpar os dados do navegador** (ou janela anônima) apaga a configuração local: para não perder, guarde-a num painel da sua conta.
 
 ## Subir em outro local
 
@@ -48,9 +47,9 @@ docker run -d --name gti-uit --restart unless-stopped -p 8080:3000 gti-uit
 | Atualizar | `git pull && docker compose up -d --build` |
 | Ver logs | `docker compose logs -f` |
 | Saúde | `curl http://localhost:8080/health` responde `{"ok":true}` (o container também tem `HEALTHCHECK`) |
-| Backup | botão **Importar / Exportar** → Baixar arquivo, em cada navegador |
-| Backup das salas | copie a pasta `./dados` (salas cifradas e versões; sem a chave do link da TV elas não abrem) |
-| Restaurar | **Importar / Exportar** → Abrir arquivo → Aplicar |
+| Backup | copie a pasta `./dados` (contas, painéis com versões e mídia das contas) |
+| Restaurar | pare o painel, devolva a pasta `./dados` (dono uid 1000) e suba de novo |
+| Versões de um painel | `GET /api/paineis/<id>/versoes` (com a sessão da conta) traz as 20 últimas configurações |
 | Testar o servidor | `node test.js` (Node 18 ou mais) |
 
 **Atrás de proxy (nginx, Traefik, NPM):** funciona também num subcaminho, como `location /painel/ { proxy_pass http://painel:3000/; }`, porque a página usa caminhos relativos.
@@ -104,33 +103,6 @@ Clique em **Mídia** no topo, ou no botão ao lado do link de um item, e arraste
 - **Ao escolher um vídeo**, o "Tempo na tela" vira a duração dele. Vídeos tocam sem som, em loop e do começo a cada vez.
 - **Links diretos:** um link para uma imagem ou vídeo (`https://…/banner.png`) também funciona.
 - **Apagar:** o ícone de lixeira, com dois cliques, apaga do navegador. Mídia em uso por algum item aparece marcada como "em uso".
-
-## Importar e exportar (YAML ou JSON)
-
-Em **Importar / Exportar**, escolha **YAML** ou **JSON**:
-- **Baixar arquivo** gera um backup `gti-uit-AAAA-MM-DD.yml`.
-- **Abrir arquivo…** carrega um `.yml` ou `.json`.
-- **Aplicar e salvar** grava a configuração.
-
-O YAML pode ser editado à mão, inclusive com comentários `#`:
-
-```yaml
-layout: 4
-tela:
-  resolucao: 1920x1080   # auto, 1280x720, 1920x1080, 2560x1440, 3840x2160
-  ajuste: conter         # conter | esticar
-quadrants:
-  - links:
-      - title: Grafana NOC
-        url: http://grafana.local:3000/d/abc?kiosk
-        duration: 60
-      - title: Aviso da recepção
-        url: midia/1795465579643-aviso.png   # arquivo enviado pela tela Mídia
-        duration: 20
-  - links: []
-```
-
-A configuração não carrega os arquivos de mídia. No outro navegador, envie as imagens e vídeos de novo e escolha-os nos itens.
 
 ## YouTube
 
@@ -227,16 +199,12 @@ PROXY_1_HOST=grafana-tv.interno.gov.br              # com https: host no NPM int
 
 | Rota | O que faz |
 |---|---|
-| `GET /api/info` | `{"versao": "<hash>", "proxies": [{"destino", "porta", "publico", "login"}], "salasEmDisco": true}`: versão do código e proxies configurados (sem token) |
+| `GET /api/info` | `{"versao": "<hash>", "proxies": [{"destino", "porta", "publico", "login"}], "contas": true}`: versão do código, proxies configurados (sem token) e se as contas estão ligadas |
 | `GET /health` | `{"ok": true, "versao": "<hash>"}` |
-| `GET /tv` | a mesma página; o link da TV é `/tv#<sala>` |
+| `GET /tv` | a mesma página (endereço antigo das TVs, continua funcionando) |
 | `GET /api/proxies` | saúde e contadores de cada proxy (online, latência, último erro, requisições, erros, bloqueados, cache) — nunca o token |
-| `GET /api/sala/<id>` | SSE: entrega o blob cifrado atual da sala e cada alteração |
-| `PUT /api/sala/<id>` | grava o blob cifrado (até 1 MB) e repassa para quem está ouvindo |
-| `GET /api/sala/<id>/versoes` | blobs cifrados da versão atual e das 20 anteriores (o navegador decifra e restaura) |
-| `PUT` / `GET /api/pin/<id>` | convite do PIN (blob cifrado, vale 5 min) |
 
-Não há API de configuração em texto claro nem de mídia. As rotas de sala só aceitam blobs cifrados (`<iv>.<dados>` em base64url) e os guardam em `/dados/salas/<id>.json` (sem pasta gravável, só em memória).
+As rotas das contas estão em [Contas](#contas-painéis-guardados-no-servidor-opcional).
 
 ## Contas: painéis guardados no servidor (opcional)
 
@@ -257,47 +225,9 @@ O painel continua aberto: sem entrar, tudo fica só no navegador, como antes. Qu
 
 Precisa da pasta de dados gravável (`/dados`, uid 1000): sem ela o botão **Entrar** não aparece (`/api/info` → `"contas": false`).
 
+Atrás de um proxy reverso, deixe o *buffering* desligado para `/api/paineis/` (no nginx, `proxy_buffering off`); o servidor já manda `X-Accel-Buffering: no` e um *keep-alive* a cada 25 s.
+
 API (todas as escritas com `X-GTI: 1`): `POST /api/conta/registrar|entrar|sair|senha`, `GET /api/conta`, `GET|POST /api/paineis`, `GET|PUT|DELETE /api/paineis/<id>`, `GET /api/paineis/<id>/eventos` (SSE) e `/versoes`, `GET /api/midia`, `GET|PUT|DELETE /api/midia/<nome>`.
-
-## Sincronizar TVs (salas)
-
-> **Painel aberto em http (ex.: `http://<ip>:8080`):** o navegador só oferece a criptografia nativa (Web Crypto) em página segura (https ou `localhost`). Sem ela, o painel carrega `cripto.js` (AES-256-GCM e PBKDF2-SHA256 da biblioteca auditada [noble](https://paulmillr.com/noble), MIT) e cifra exatamente igual: TV em http e navegador em https usam a mesma sala. O PIN leva alguns segundos para ser calculado nesse modo (é proposital: torna caro adivinhá-lo).
-
-Clique em **Sincronizar** → **Criar sala com a configuração atual**. Para levar a sala a outro navegador, há dois jeitos:
-
-- **Link da TV** (`https://seu-painel/tv#…`): abra em qualquer navegador. Ele entra na sala e já começa a exibição. Bom para deixar salvo na TV.
-- **PIN de 6 dígitos:** clique em **Gerar PIN** e digite o número em **Sincronizar → Entrar na sala** no outro navegador. Vale 5 minutos.
-
-Quem entra recebe a configuração da sala. Depois disso, cada **Salvar** num navegador chega aos outros em menos de 1 segundo. O modo (configuração ou exibição) continua próprio de cada tela. Se dois navegadores salvarem ao mesmo tempo, fica o último. Imagens e vídeos enviados (`midia/…`) não vão junto, porque o arquivo fica no navegador de quem enviou: envie o mesmo arquivo em cada TV ou use um link http.
-
-**Como fica a privacidade (zero-knowledge):**
-
-- Cada sala tem um id aleatório, que é o endereço no servidor, e uma chave AES-256 aleatória, que nunca sai do navegador. No link, a chave vai depois do `#`, e o navegador nunca envia essa parte ao servidor.
-- A configuração é cifrada com AES-256-GCM (Web Crypto) antes de sair. O servidor recusa texto claro, guarda o blob de cada sala (e as 20 versões anteriores, também cifradas) em disco e o repassa por SSE. Não há banco de dados nem arquivo.
-- Reiniciar o container apaga as salas. Os navegadores continuam com a configuração e mandam de novo no próximo **Salvar**. Salas sem ninguém conectado somem depois de 30 dias. Limites: 1 MB por sala, 24 MB no total e 50 conexões por sala.
-- O PIN não é a chave da sala, de propósito. Com 6 dígitos há só 1 milhão de combinações, e quem tem os blobs poderia testar todas. Por isso o PIN só abre um convite que vale 5 minutos: o PBKDF2-SHA256 do PIN, com 600 mil iterações, gera o endereço e a chave AES desse convite, e o convite contém a sala. Um terceiro precisaria acertar o PIN dentro desses 5 minutos, e cada tentativa custa o PBKDF2.
-- Limite conhecido: quem controla o servidor e grava o convite durante esses 5 minutos pode descobrir o PIN por força bruta e, com isso, a sala. Se o servidor não for seu, use o link da TV: com ele a chave nunca passa pelo servidor.
-- **Sair da sala** desliga a sincronização. A configuração continua no navegador.
-
-**Protocolo (para quem for mexer no código):**
-
-```text
-Navegador A                          Servidor (/dados, cifrado)         Navegador B / TV
------------                          ------------------                 ----------------
-novaSala() -> id + chave (local)
-cifrar(chave, config) ---PUT /api/sala/<id>--> guarda o blob
-                                     <--GET /api/sala/<id> (SSE)------- abre o link /tv#<id>.<chave>
-                                     --- data: <blob> ----------------> decifrar(chave) -> aplica
-Gerar PIN: PBKDF2(PIN) -> idPin + chavePin
-cifrar(chavePin, {sala}) --PUT /api/pin/<idPin>--> convite (5 min)
-                                     <--GET /api/pin/<idPin>----------- PBKDF2(PIN digitado)
-                                     --- {blob} ----------------------> decifra o convite -> entra na sala
-```
-
-- `public/util.js`: funções puras de criptografia (`novaSala`, `cifrar`, `decifrar`, `novoPin`, `chavesDoPin`). São testadas no Node pelo `test.js`.
-- `public/index.html`: bloco "sala de sincronizacao". Ele cuida de enviar ao salvar, de ouvir por SSE e da janela **Sincronizar**.
-- `server.js`: bloco "salas de sincronizacao". Contém `rotaSala`, os limites, o TTL e o *keep-alive* do SSE a cada 25 s, que evita que o proxy ou o Cloudflare fechem a conexão.
-- Atrás de um proxy reverso, deixe o *buffering* desligado para `/api/sala/` (no nginx, `proxy_buffering off`). O servidor já manda `X-Accel-Buffering: no`.
 
 ## Sites que aparecem em branco
 
@@ -320,13 +250,13 @@ Para conferir um site: `curl -sI http://site | grep -i -E "x-frame|frame-ancesto
 | Queda de rede | quando o navegador volta a ficar online, as áreas recarregam (a página que deu erro na queda não fica presa) |
 | Área com um item só | recarrega a cada 6 h (memória acumulada do dashboard, sessão presa) |
 | Servidor do painel fora do ar | service worker (`sw.js`, só em https) guarda a página: a TV abre e exibe mesmo assim; rede primeiro, cópia só se a rede falhar ou demorar 4 s |
-| `docker stop` / atualização | o servidor fecha as conexões e sai na hora; as TVs reconectam sozinhas à sala |
+| `docker stop` / atualização | o servidor fecha as conexões e sai na hora; as TVs reconectam sozinhas ao painel da conta |
 
 O servidor carrega os arquivos da página na memória já comprimidos (gzip) e responde `304` quando nada mudou (`ETag`); os scripts com `?v=<versão>` ficam no cache do navegador para sempre e mudam de endereço a cada versão.
 
 ## Segurança
 
-O servidor não guarda nada legível de quem usa: cada navegador tem os seus próprios links, imagens e vídeos, e ninguém vê os dados de outra pessoa; as salas ficam em disco só cifradas. Sem proxies configurados, o painel pode ficar aberto na internet sem login. **Com proxies, não exponha as portas deles na internet**: elas dão acesso aos sistemas internos (veja `PROXY_PERMITIR`). Quem tem acesso ao computador/TV vê o que está cadastrado nele. Numa sala de sincronização, o link da TV e o PIN dão acesso à configuração da sala: trate-os como senha. O PIN aceita no máximo 30 tentativas por IP a cada 5 minutos (atrás de proxy reverso, vale o IP informado em `X-Forwarded-For`). As páginas saem com `X-Content-Type-Options`, `Referrer-Policy` e CSP `frame-ancestors 'self'` (o painel não pode ser embutido por outro site).
+Sem conta, o servidor não guarda nada de quem usa: cada navegador tem os seus próprios links, imagens e vídeos. Com conta, cada usuário só vê os próprios painéis e mídias (senha com `scrypt`, sessão em cookie `HttpOnly`; detalhes em [Contas](#contas-painéis-guardados-no-servidor-opcional)). Sem proxies configurados, o painel pode ficar aberto na internet. **Com proxies, não exponha as portas deles na internet**: elas dão acesso aos sistemas internos (veja `PROXY_PERMITIR`). Quem tem acesso ao computador/TV vê o que está cadastrado nele. Login e cadastro têm limite de tentativas por IP (atrás de proxy reverso, vale o IP informado em `X-Forwarded-For` pelos proxies confiáveis). Numa TV de uso público, use **Sair** ao terminar. As páginas saem com `X-Content-Type-Options`, `Referrer-Policy` e CSP `frame-ancestors 'self'` (o painel não pode ser embutido por outro site).
 
 ## Exibição: tamanho das áreas, login e atualizar
 
@@ -342,4 +272,4 @@ Aberto por um endereço **https** (ex.: Cloudflare Tunnel), o navegador bloqueia
 
 **Chrome/Edge:** cadeado ao lado do endereço → Configurações do site → **Conteúdo não seguro: Permitir** e **Acesso à rede local: Permitir** → recarregue.
 
-O navegador precisa estar na mesma rede dos dashboards. Pelo endereço http da rede (`http://IP:porta`) nada disso é necessário, mas a configuração fica guardada por endereço: o que foi cadastrado no domínio não aparece pelo IP (use Importar / Exportar).
+O navegador precisa estar na mesma rede dos dashboards. Pelo endereço http da rede (`http://IP:porta`) nada disso é necessário, mas a configuração fica guardada por endereço: o que foi cadastrado só no navegador pelo domínio não aparece pelo IP. Guarde num painel da conta e abra-o pelo outro endereço.
