@@ -33,7 +33,7 @@ services:
     logging: *log
 
   grafana:
-    image: grafana/grafana:12.4.15
+    image: grafana/grafana:12.4.16
     container_name: tv-grafana
     restart: unless-stopped
     environment:
@@ -65,7 +65,7 @@ services:
     logging: *log
 
   db:
-    image: postgres:16.6-alpine
+    image: postgres:16.16-alpine
     container_name: tv-db
     restart: unless-stopped
     environment:

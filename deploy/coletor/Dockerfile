@@ -1,5 +1,5 @@
-FROM python:3.12-slim
-RUN pip install --no-cache-dir "psycopg[binary]==3.2.3" tzdata==2024.2
+FROM python:3.14-slim
+RUN pip install --no-cache-dir "psycopg[binary]==3.3.9" tzdata==2026.6
 WORKDIR /app
 COPY coletor.py .
 USER nobody

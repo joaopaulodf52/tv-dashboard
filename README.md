@@ -50,7 +50,7 @@ docker run -d --name gti-uit --restart unless-stopped -p 8080:3000 gti-uit
 | Backup | copie a pasta `./dados` (contas, painéis com versões e mídia das contas) |
 | Restaurar | pare o painel, devolva a pasta `./dados` (dono uid 1000) e suba de novo |
 | Versões de um painel | `GET /api/paineis/<id>/versoes` (com a sessão da conta) traz as 20 últimas configurações |
-| Testar o servidor | `node test.js` (Node 18 ou mais) |
+| Testar o servidor | `node test.js` (Node 22 ou mais; a imagem usa o Node 26 LTS) |
 
 **Atrás de proxy (nginx, Traefik, NPM):** funciona também num subcaminho, como `location /painel/ { proxy_pass http://painel:3000/; }`, porque a página usa caminhos relativos.
 

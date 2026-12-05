@@ -7,6 +7,16 @@
 | `db` | PostgreSQL 16; o Grafana lê com o papel `leitor` (só `SELECT`, `statement_timeout` 15 s) |
 | `coletor` | cotação do dia (brapi.dev, sem chave) a cada 5 min no pregão e histórico oficial da B3 (COTAHIST) |
 
+## Versões (revisadas em 05/12/2026)
+
+| Componente | Versão | Suporte até | Observação |
+|---|---|---|---|
+| Node.js (painel) | 26 LTS (`node:26-alpine`) | abr/2029 | o 22 sai de suporte em abr/2027; testes e envio de 95 MB em 128 MB ok (pico 91 MB) |
+| Grafana | 12.4.16 | mai/2027 | o 13.3 foi testado com uma cópia dos dados: dashboard igual, sem erro, mas ~10–30% mais CPU para abrir e linhas recolhíveis com recuo; migrar antes de mai/2027 |
+| Plugins | Business Charts 7.3.0, Business Text 6.3.1 | — | últimas versões |
+| PostgreSQL | 16.16 | nov/2028 | atualização de correção (16.6 → 16.16, sem migração de dados). O 18 exige dump/restore; o banco é pequeno (~56 MB) e não ganharia nada medível |
+| Python (coletor) | 3.14 (`python:3.14-slim`), psycopg 3.3.9, tzdata 2026.6 | out/2030 | o 3.12 só recebia correções de segurança |
+
 Nenhuma porta é publicada no host: os serviços `painel` e `grafana` ficam na rede externa `proxy`, do proxy reverso (ex.: Nginx Proxy Manager → `tv-painel:3000` e `tv-grafana:3000`).
 
 ```sh
