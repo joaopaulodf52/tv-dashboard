@@ -29,11 +29,24 @@
 //   PROXY_CA               /certs/ca.pem         CA extra para o https do destino (interna, ICP-Brasil)
 //   PROXY_INSEGURO         1                     NAO confere o certificado do destino (so para teste)
 //   PROXY_CACHE_MB         32                    cache em memoria dos arquivos estaticos (/public/...)
+//
+// Proxies dos usuarios (criados no painel por contas que o administrador autorizou; ver contas.js):
+//   PROXY_USUARIOS_URL       https://{nome}.tv.exemplo.gov.br   endereco de cada um: DNS e certificado curinga
+//                                               (*.tv.exemplo.gov.br) apontando para PROXY_PORTA
+//   PROXY_USUARIOS_DESTINOS  10.10.0.25,10.20.0.0/16,*.exemplo.gov.br   UNICOS destinos que os usuarios podem usar
+//                                               (IPs, redes ou nomes; "*." vale para subdominios). Vazio = desligado.
+// Cada proxy de usuario so atende quem tem a chave dele (cookie posto por /__gti/entrar?k=...), que so as TVs
+// conectadas a conta do dono recebem. O cookie e do endereco do proxy, carregado dentro do iframe do painel: em https
+// vai como SameSite=None+Partitioned (funciona com o painel em qualquer endereco); em http o navegador so o aceita
+// se o painel estiver no MESMO site (ex.: painel em painel.tv.exemplo.gov.br, proxies em *.tv.exemplo.gov.br). Loopback, link-local (metadados de nuvem) e multicast nunca sao alcancados, e
+// o destino e conferido na resolucao DNS de cada conexao (um nome nao pode passar a apontar para outro lugar depois).
 const http = require("http");
 const https = require("https");
 const fs = require("fs");
 const net = require("net");
 const tls = require("tls");
+const dns = require("dns");
+const crypto = require("crypto");
 
 const REDES_PRIVADAS = "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1/128,fc00::/7,fe80::/10";
 
@@ -71,8 +84,61 @@ function lerConfig(env = process.env) {
   const lista = txt => txt.split(",").map(s => s.trim()).filter(Boolean).map(cidr);
   return {sites, redes: lista(env.PROXY_PERMITIR || REDES_PRIVADAS), confiar: lista(env.PROXY_CONFIAR || REDES_PRIVADAS),
           ca: env.PROXY_CA ? fs.readFileSync(env.PROXY_CA) : undefined, inseguro: env.PROXY_INSEGURO === "1",
-          portaComum: parseInt(env.PROXY_PORTA || "3100", 10), cacheMb: Math.max(0, parseInt(env.PROXY_CACHE_MB || "32", 10) || 0)};
+          portaComum: parseInt(env.PROXY_PORTA || "3100", 10), cacheMb: Math.max(0, parseInt(env.PROXY_CACHE_MB || "32", 10) || 0),
+          usuarios: lerUsuarios(env)};
 }
+function lerUsuarios(env) {
+  const modelo = (env.PROXY_USUARIOS_URL || "").trim(), lista = (env.PROXY_USUARIOS_DESTINOS || "").trim();
+  if (!modelo || !lista) return null;
+  const m = /^(https?):\/\/\{nome\}\.([a-z0-9-]+(?:\.[a-z0-9-]+)+)(:\d+)?\/?$/i.exec(modelo);
+  if (!m) throw new Error("PROXY_USUARIOS_URL deve ser como https://{nome}.tv.exemplo.gov.br");
+  const redes = [], nomes = [];
+  for (const e of lista.split(",").map(s => s.trim().toLowerCase()).filter(Boolean)) {
+    if (net.isIP(e.split("/")[0])) redes.push(cidr(e));
+    else if (/^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(e)) nomes.push(e);
+    else throw new Error("PROXY_USUARIOS_DESTINOS: item invalido: " + e);
+  }
+  return {esquema: m[1].toLowerCase(), dominio: m[2].toLowerCase(), porta: m[3] || "", redes, nomes};
+}
+
+// ---------- destinos dos proxies de usuario ----------
+// nunca: loopback, "esta rede", link-local (169.254.169.254 = metadados de nuvem), multicast/broadcast
+const BLOQUEADOS = ["127.0.0.0/8", "0.0.0.0/8", "169.254.0.0/16", "224.0.0.0/4", "255.255.255.255/32",
+                    "::/128", "::1/128", "fe80::/10", "ff00::/8"].map(t => cidr(t));
+const nomeCasa = (host, nomes) => nomes.some(e => e === host || (e.startsWith("*.") && host.endsWith(e.slice(1))));
+function destinoPermitido(host, ip, us) {
+  ip = semPrefixo(ip);
+  if (!net.isIP(ip) || permitido(ip, BLOQUEADOS)) return false;
+  return permitido(ip, us.redes) || nomeCasa(String(host).toLowerCase(), us.nomes);
+}
+// resolucao DNS conferida em CADA conexao: o nome nao pode passar a apontar para fora da lista depois de aceito
+const lookupSeguro = us => (host, op, cb) => {
+  if (typeof op === "function") { cb = op; op = {}; }
+  dns.lookup(host, {...op, all: true}, (e, ends) => {
+    if (e) return cb(e);
+    const bons = ends.filter(a => destinoPermitido(host, a.address, us));
+    if (!bons.length) return cb(Object.assign(new Error("destino fora da lista do administrador"), {code: "EDESTINO"}));
+    return op.all ? cb(null, bons) : cb(null, bons[0].address, bons[0].family);
+  });
+};
+// confere um destino cadastrado pelo usuario: {ok, origem} ou {erro}
+async function validarDestino(texto, us) {
+  let u;
+  try { u = new URL(String(texto || "").trim()); } catch { return {erro: "endereço inválido (use http://... ou https://...)"}; }
+  if (!/^https?:$/.test(u.protocol) || u.username || u.password) return {erro: "use um endereço http:// ou https:// sem usuário e senha"};
+  const host = u.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  const fora = {erro: `${host} não está na lista de destinos liberados pelo administrador`};
+  if (net.isIP(host)) return destinoPermitido(host, host, us) ? {ok: true, origem: u.origin} : fora;
+  let ends;
+  try { ends = await dns.promises.lookup(host, {all: true}); } catch { return {erro: `o servidor do painel não encontrou ${host} (DNS)`}; }
+  if (!ends.length || !ends.every(a => destinoPermitido(host, a.address, us))) return fora;
+  return {ok: true, origem: u.origin};
+}
+
+// ---------- acesso aos proxies de usuario: chave secreta em cookie do proprio endereco do proxy ----------
+const COOKIE_PX = "gti_px";
+const igual = (a, b) => typeof a === "string" && typeof b === "string" && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const cookieDe = (req, nome) => { const m = new RegExp(`(?:^|;\\s*)${nome}=([^;]+)`).exec(req.headers.cookie || ""); return m ? m[1].trim() : ""; };
 
 // token: do arquivo (relido quando muda: troca do token sem reiniciar) ou da variavel
 function token(site) {
@@ -163,6 +229,7 @@ function cabecalhosIda(req, site, origemProxy, tk) {
   h["x-forwarded-for"] = [req.headers["x-forwarded-for"], req.socket.remoteAddress].filter(Boolean).join(", ");
   h["x-forwarded-proto"] = req.headers["x-forwarded-proto"] || (req.socket.encrypted ? "https" : "http");
   h["x-forwarded-host"] = req.headers.host || "";
+  if (h.cookie) { const c = String(h.cookie).split(/;\s*/).filter(x => x && !x.startsWith(COOKIE_PX + "=")).join("; "); if (c) h.cookie = c; else delete h.cookie; }   // a chave do proxy nao vai ao sistema
   if (tk) { h.authorization = "Bearer " + tk; delete h.cookie; }  // a TV usa o token, nunca uma sessao
   return h;
 }
@@ -236,11 +303,15 @@ const codificacao = req => (/\bbr\b/.test(req.headers["accept-encoding"] || "") 
 function iniciar(cfg = lerConfig(), log = console.log) {
   const cache = novoCache(cfg.cacheMb * 1024 * 1024);
   const opTls = s => s.alvo.protocol === "https:" ? {ca: cfg.ca ? [...tls.rootCertificates, cfg.ca] : undefined, rejectUnauthorized: !cfg.inseguro, servername: s.alvo.hostname} : {};
-  for (const s of cfg.sites) {
+  // proxy de usuario: toda conexao passa pela resolucao conferida (lookupSeguro)
+  const opRede = s => s.chave ? {lookup: lookupSeguro(cfg.usuarios)} : {};
+  const preparar = s => {
     s.mod = s.alvo.protocol === "https:" ? https : http;
-    s.agente = new s.mod.Agent({keepAlive: true, maxSockets: 64, ...opTls(s)});
+    s.agente = new s.mod.Agent({keepAlive: true, maxSockets: s.chave ? 16 : 64, ...opTls(s), ...opRede(s)});
     s.estado = {online: null, latencia_ms: null, verificado: null, ultimo_erro: null, requisicoes: 0, erros: 0, bloqueados: 0, cache_hits: 0};
-  }
+  };
+  cfg.sites.forEach(preparar);
+  const dinamicos = new Map();   // host -> site de usuario
 
   const negar = (req, res, s, motivo, status = 403) => {
     s.estado.bloqueados++;
@@ -252,8 +323,21 @@ function iniciar(cfg = lerConfig(), log = console.log) {
 
   function atender(s, req, res) {
     s.estado.requisicoes++;
-    if (!permitido(ipCliente(req, cfg.confiar), cfg.redes)) return negar(req, res, s, "rede fora de PROXY_PERMITIR");
-    const u = new URL(req.url, "http://x"), origem = origemDoPedido(req, s), seguro = origem.startsWith("https:");
+    let u; try { u = new URL(req.url, "http://x"); } catch { return negar(req, res, s, "endereço inválido", 400); }
+    const origem = origemDoPedido(req, s), seguro = origem.startsWith("https:");
+    if (s.chave) {
+      // teste de alcance do navegador (o painel confere se a TV chega neste endereco): responde sem a chave e sem log
+      if (u.pathname === "/__gti/ping") { res.writeHead(204, {"Cache-Control": "no-store"}); return res.end(); }
+      // /__gti/entrar?k=<chave>&volta=/d/abc: o painel abre o proxy por aqui; a chave vira cookie deste endereco
+      if (u.pathname === "/__gti/entrar") {
+        if (!igual(u.searchParams.get("k") || "", s.chave)) return negar(req, res, s, "chave do proxy inválida");
+        const volta = u.searchParams.get("volta") || "/";
+        res.writeHead(302, {Location: /^\/(?![/\\])[^\\]*$/.test(volta) ? volta : "/", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+          "Set-Cookie": `${COOKIE_PX}=${s.chave}; Path=/; HttpOnly; Max-Age=${180 * 86400}; ${seguro ? "SameSite=None; Secure; Partitioned" : "SameSite=Lax"}`});
+        return res.end();
+      }
+      if (!igual(cookieDe(req, COOKIE_PX), s.chave)) return negar(req, res, s, "sem a chave deste proxy: abra pelo painel, conectado à conta do dono");
+    } else if (!permitido(ipCliente(req, cfg.confiar), cfg.redes)) return negar(req, res, s, "rede fora de PROXY_PERMITIR");
     // dashboard publico e anonimo por natureza: vai sem o token (o Grafana trata como visitante, como em acesso direto)
     const publico = s.tipo === "grafana" && /^\/(public-dashboards|api\/public)\//.test(u.pathname);
     const tk = publico ? "" : token(s);
@@ -279,7 +363,7 @@ function iniciar(cfg = lerConfig(), log = console.log) {
     const cab = cabecalhosIda(req, s, origem, tk);
     if (s.semLogo && pagina) cab["accept-encoding"] = "identity";   // a pagina (HTML, pequena) vem sem compressao para receber o CSS
     const ida = s.mod.request({protocol: s.alvo.protocol, hostname: s.alvo.hostname, port: s.alvo.port || undefined,
-      method: req.method, path: req.url, headers: cab, agent: s.agente}, r => {
+      method: req.method, path: req.url, headers: cab, agent: s.agente, ...opRede(s)}, r => {
       if (pagina && r.statusCode >= 502 && r.statusCode <= 504) {
         r.resume(); s.estado.erros++;
         res.writeHead(503, {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Retry-After": "30"});
@@ -322,13 +406,13 @@ function iniciar(cfg = lerConfig(), log = console.log) {
 
   // WebSocket (Grafana Live): mesmas regras de rede, guarda e cabecalhos
   function upgrade(s, req, sock, cabeca) {
-    if (!permitido(ipCliente(req, cfg.confiar), cfg.redes)) return negar(req, sock, s, "rede fora de PROXY_PERMITIR");
+    if (s.chave ? !igual(cookieDe(req, COOKIE_PX), s.chave) : !permitido(ipCliente(req, cfg.confiar), cfg.redes)) return negar(req, sock, s, "sem acesso a este proxy");
     const tk = token(s);
     if (s.tipo === "grafana" && tk && !liberadoGrafana("GET", new URL(req.url, "http://x").pathname, s.dashboards)) return negar(req, sock, s, "WebSocket fora do que a TV usa");
     const h = cabecalhosIda(req, s, origemDoPedido(req, s), tk);
     h.connection = "Upgrade"; h.upgrade = req.headers.upgrade;
     const ida = s.mod.request({protocol: s.alvo.protocol, hostname: s.alvo.hostname, port: s.alvo.port || undefined,
-      method: req.method, path: req.url, headers: h, agent: false, ...opTls(s)});
+      method: req.method, path: req.url, headers: h, agent: false, ...opTls(s), ...opRede(s)});
     ida.on("upgrade", (r, s2, cabeca2) => {
       const linhas = [`HTTP/1.1 ${r.statusCode} ${r.statusMessage}`];
       for (const [k, v] of Object.entries(r.headers)) for (const x of [].concat(v)) linhas.push(`${k}: ${x}`);
@@ -357,13 +441,14 @@ function iniciar(cfg = lerConfig(), log = console.log) {
   };
   for (const s of cfg.sites.filter(x => x.porta)) ouvir(s.porta, () => s, `-> ${s.destino} (${s.tipo}${token(s) ? ", token" : ""}${s.dashboards.length ? ", " + s.dashboards.length + " dashboard(s)" : ""})`);
   const porHost = cfg.sites.filter(x => x.host);
-  if (porHost.length) {
+  if (porHost.length || cfg.usuarios) {
     const nome = req => String(req.headers.host || "").toLowerCase().replace(/:\d+$/, "");
-    ouvir(cfg.portaComum, req => porHost.find(s => s.host === nome(req)), porHost.map(s => `${s.host} -> ${s.destino}`).join(", "));
+    ouvir(cfg.portaComum, req => porHost.find(s => s.host === nome(req)) || dinamicos.get(nome(req)),
+          [...porHost.map(s => `${s.host} -> ${s.destino}`), ...(cfg.usuarios ? [`*.${cfg.usuarios.dominio} (proxies dos usuarios)`] : [])].join(", "));
   }
 
   // saude dos destinos a cada 30 s: o painel mostra se cada proxy esta alcancando o sistema
-  const verificar = () => cfg.sites.forEach(s => {
+  const verificar = () => [...cfg.sites, ...dinamicos.values()].forEach(s => {
     const t0 = Date.now();
     const r = s.mod.request({protocol: s.alvo.protocol, hostname: s.alvo.hostname, port: s.alvo.port || undefined, method: "GET",
       path: s.tipo === "grafana" ? "/api/health" : "/", agent: s.agente, headers: {host: s.alvo.host}}, resp => {
@@ -375,8 +460,29 @@ function iniciar(cfg = lerConfig(), log = console.log) {
     r.on("error", e => Object.assign(s.estado, {online: false, latencia_ms: null, verificado: new Date().toISOString(), ultimo_erro: `${new Date().toISOString()} ${e.code || e.message}`}));
     r.end();
   });
-  if (cfg.sites.length) { verificar(); servidores.timer = setInterval(verificar, 30e3); servidores.timer.unref(); }
+  if (cfg.sites.length || cfg.usuarios) { verificar(); servidores.timer = setInterval(verificar, 30e3); servidores.timer.unref(); }
   servidores.cache = cache;
+  // ---------- proxies de usuario: contas.js liga, troca e desliga em tempo real ----------
+  const us = cfg.usuarios;
+  servidores.usuarios = us && {
+    modelo: `${us.esquema}://{nome}.${us.dominio}${us.porta}`,
+    publico: nome => `${us.esquema}://${nome}.${us.dominio}${us.porta}`,
+    validar: texto => validarDestino(texto, us),
+    // d: {nome, destino, tipo, token, dashboards, enderecos, kiosk, autofit, semLogo, chave} ou null (desliga)
+    definir(id, d) {
+      for (const [h, s] of dinamicos) if (s.id === id) { dinamicos.delete(h); s.agente.destroy(); }
+      if (!d) return;
+      const alvo = new URL(d.destino), host = `${d.nome}.${us.dominio}`;
+      if (cfg.sites.some(x => x.host === host)) return;   // nome de um proxy do administrador
+      const tipo = d.tipo === "grafana" ? "grafana" : "generico";
+      const s = {id, n: "u:" + id, destino: alvo.origin, alvo, porta: null, host, publico: this.publico(d.nome), tipo, arqToken: "",
+                 tokenFixo: d.token || "", enderecos: [alvo.origin, ...(d.enderecos || [])], dashboards: d.dashboards || [],
+                 kiosk: tipo === "grafana" && d.kiosk !== false, ocultar: ["_dash.hideTimePicker", "_dash.hideVariables", "_dash.hideLinks"],
+                 autofit: !!d.autofit, semLogo: tipo === "grafana" && d.semLogo !== false, chave: d.chave};
+      preparar(s); dinamicos.set(host, s);
+    },
+    estado(id) { for (const s of dinamicos.values()) if (s.id === id) return s.estado; return null; },
+  };
   return servidores;
 }
 
@@ -390,4 +496,4 @@ function estados(cfg, servidores) {
           cache: servidores && servidores.cache ? {itens: servidores.cache.itens, bytes: servidores.cache.tamanho} : null};
 }
 
-module.exports = {lerConfig, iniciar, publicos, estados, permitido, cidr, cookie, ipCliente, liberadoGrafana};
+module.exports = {lerConfig, iniciar, publicos, estados, permitido, cidr, cookie, ipCliente, liberadoGrafana, destinoPermitido, lerUsuarios};

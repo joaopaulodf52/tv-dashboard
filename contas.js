@@ -28,7 +28,13 @@ const hash = t => crypto.createHash("sha256").update(t).digest("hex");
 const scrypt = (senha, sal) => new Promise((ok, erro) => crypto.scrypt(senha, sal, 32, SCRYPT, (e, k) => e ? erro(e) : ok(k)));
 const semModo = c => ({layout: c.layout, tela: c.tela, quadrants: c.quadrants});
 
-function criar(dadosDir, log = console.log) {
+// Administradores (CONTAS_ADMIN=login1,login2): autorizam quais contas podem criar proxies de dashboards.
+// opcoes.proxies: controle dos proxies de usuario do proxy.js (null = recurso desligado no servidor).
+const NOME_PROXY = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/;
+const RESERVADOS = new Set(["www", "api", "admin", "painel", "proxy", "mail", "smtp", "ftp", "ns1", "ns2"]);
+function criar(dadosDir, log = console.log, opcoes = {}) {
+  const PX = opcoes.proxies || null;
+  const ADMINS = new Set(String(opcoes.admins ?? process.env.CONTAS_ADMIN ?? "").split(",").map(s => s.trim().toLowerCase()).filter(Boolean));
   const BASE = path.join(dadosDir, "contas");
   let ativo = false;
   try { fs.mkdirSync(BASE, {recursive: true}); fs.accessSync(BASE, fs.constants.W_OK); ativo = true; }
@@ -104,6 +110,51 @@ function criar(dadosDir, log = console.log) {
   function avisar(uid, pid, dados) { for (const o of ouvintes.get(`${uid}/${pid}`) || []) o.write(`data: ${JSON.stringify(dados)}\n\n`); }
   const nomeValido = n => String(n || "").trim().replace(/\s+/g, " ").slice(0, 60);
 
+  // ---------- proxies de dashboards do usuario (so contas autorizadas pelo administrador) ----------
+  const ehAdmin = login => ADMINS.has(login);
+  const podeProxy = u => !!u && (ehAdmin(u.login) || !!u.podeProxy);
+  const arqProxies = id => path.join(pastaUs(id), "proxies.json");
+  const lerProxies = id => ler(arqProxies(id), {});
+  const gravarProxies = (id, p) => { fs.mkdirSync(pastaUs(id), {recursive: true}); gravar(arqProxies(id), p); };
+  const nomesProxy = new Map();   // nome (subdominio) -> "uid/pid": unico entre todos os usuarios
+  const ligar = (uid, pid, p, on) => { if (PX) PX.definir(`${uid}/${pid}`, on ? p : null); };
+  if (ativo) for (const u of Object.values(usuarios)) for (const [pid, p] of Object.entries(lerProxies(u.id))) {
+    nomesProxy.set(p.nome, `${u.id}/${pid}`); ligar(u.id, pid, p, podeProxy(u));
+  }
+  const vistaProxy = (uid, pid, p, ligado) => ({id: pid, nome: p.nome, publico: PX ? PX.publico(p.nome) : null, destino: p.destino, tipo: p.tipo,
+    dashboards: p.dashboards, enderecos: p.enderecos, kiosk: p.kiosk, autofit: p.autofit, semLogo: p.semLogo, temToken: !!p.token,
+    chave: p.chave, ativo: !!(PX && ligado), estado: PX && ligado ? PX.estado(`${uid}/${pid}`) : null, t: p.t});
+  // le e confere os campos do formulario; devolve {erro} ou o proxy (sem nome/chave)
+  async function camposProxy(b, antigo = {}) {
+    const p = {...antigo};
+    if (b.destino !== undefined || !antigo.destino) {
+      const v = await PX.validar(b.destino); if (v.erro) return {erro: v.erro};
+      p.destino = v.origem;
+    }
+    if (b.tipo !== undefined || !antigo.tipo) p.tipo = b.tipo === "generico" ? "generico" : "grafana";
+    if (b.token !== undefined) {   // undefined = mantem; "" = remove
+      const t = String(b.token || "").trim();
+      if (t && (t.length > 500 || !/^[\x21-\x7e]+$/.test(t))) return {erro: "token inválido"};
+      p.token = t;
+    }
+    if (b.dashboards !== undefined) {
+      const l = (Array.isArray(b.dashboards) ? b.dashboards : String(b.dashboards).split(",")).map(x => String(x).trim()).filter(Boolean);
+      if (l.length > 50 || l.some(x => !/^[\w-]{1,64}$/.test(x))) return {erro: "dashboards: até 50 identificadores (uid), separados por vírgula"};
+      p.dashboards = l;
+    }
+    if (b.enderecos !== undefined) {
+      const l = [];
+      for (const e of (Array.isArray(b.enderecos) ? b.enderecos : String(b.enderecos).split(",")).map(x => String(x).trim()).filter(Boolean)) {
+        try { const o = new URL(e); if (!/^https?:$/.test(o.protocol)) throw 0; l.push(o.origin); } catch { return {erro: `endereço alternativo inválido: ${e}`}; }
+      }
+      if (l.length > 5) return {erro: "no máximo 5 endereços alternativos"};
+      p.enderecos = [...new Set(l)].filter(e => e !== p.destino);
+    }
+    for (const k of ["kiosk", "autofit", "semLogo"]) if (b[k] !== undefined) p[k] = !!b[k];
+    p.dashboards ??= []; p.enderecos ??= []; p.token ??= ""; p.kiosk ??= true; p.autofit ??= false; p.semLogo ??= true;
+    return p;
+  }
+
   // ---------- midia no servidor ----------
   // uso por usuario: varre a pasta so na 1a vez e depois so soma/subtrai (antes cada envio varria a midia de TODOS)
   const uso = new Map();
@@ -152,7 +203,7 @@ function criar(dadosDir, log = console.log) {
 
   // ---------- rotas: devolve true se tratou ----------
   async function rota(req, res, caminho, ip) {
-    if (!caminho.startsWith("/api/conta") && !caminho.startsWith("/api/paineis") && !caminho.startsWith("/api/midia")) return false;
+    if (!/^\/api\/(conta|paineis|midia|admin)(\/|$)/.test(caminho)) return false;
     if (!ativo) return json(res, 503, {erro: "contas indisponíveis: o servidor está sem pasta de dados gravável"}), true;
     const escrita = !["GET", "HEAD"].includes(req.method);
     if (escrita && req.headers["x-gti"] !== "1") return json(res, 403, {erro: "pedido sem o cabeçalho do painel"}), true;   // CSRF
@@ -193,7 +244,73 @@ function criar(dadosDir, log = console.log) {
         return json(res, 200, {ok: true}), true;
       }
       if (!s) return json(res, 401, {erro: "não está conectado"}), true;
-      if (caminho === "/api/conta" && req.method === "GET") return json(res, 200, {login: s.login, paineis: resumo(lerPaineis(s.id)), midia_bytes: usoMidia(s.id), midia_limite: LIM.midiaUsuario}), true;
+      if (caminho === "/api/conta" && req.method === "GET") return json(res, 200, {login: s.login, paineis: resumo(lerPaineis(s.id)), midia_bytes: usoMidia(s.id), midia_limite: LIM.midiaUsuario,
+        admin: ehAdmin(s.login), podeProxy: !!PX && podeProxy(usuarios[s.login]), proxyModelo: PX ? PX.modelo : null}), true;
+      // ----- proxies de dashboards da conta -----
+      const mx = /^\/api\/conta\/proxies(?:\/([\w-]+))?$/.exec(caminho);
+      if (mx) {
+        const u = usuarios[s.login], lista = lerProxies(s.id), pid = mx[1], ligado = podeProxy(u);
+        // listar vale para qualquer conta (a TV conectada usa os proxies do dono); mudar so com autorizacao
+        if (!pid && req.method === "GET") return json(res, 200, {proxies: Object.entries(lista).map(([k, p]) => vistaProxy(s.id, k, p, ligado))}), true;
+        if (!PX) return json(res, 503, {erro: "proxies de usuário desligados neste servidor (PROXY_USUARIOS_URL e PROXY_USUARIOS_DESTINOS)"}), true;
+        if (!ligado) return json(res, 403, {erro: "sua conta não tem autorização para criar proxies: peça a um administrador"}), true;
+        const b = ["POST", "PUT"].includes(req.method) ? await jsonCorpo(req, 16384) : {};
+        const nomeOk = n => {
+          n = String(n || "").trim().toLowerCase();
+          if (!NOME_PROXY.test(n) || RESERVADOS.has(n)) return {erro: "nome: letras minúsculas, números e hífen (até 32), vira o subdomínio do proxy"};
+          return {n};
+        };
+        if (!pid && req.method === "POST") {
+          if (Object.keys(lista).length >= 10) return json(res, 507, {erro: "no máximo 10 proxies por conta"}), true;
+          const nm = nomeOk(b.nome); if (nm.erro) return json(res, 400, nm), true;
+          if (nomesProxy.has(nm.n)) return json(res, 409, {erro: "este nome já está em uso: escolha outro"}), true;
+          const p = await camposProxy(b); if (p.erro) return json(res, 400, p), true;
+          const novo = crypto.randomBytes(9).toString("base64url");
+          Object.assign(p, {nome: nm.n, chave: crypto.randomBytes(24).toString("base64url"), criado: agora(), t: agora()});
+          lista[novo] = p; gravarProxies(s.id, lista); nomesProxy.set(p.nome, `${s.id}/${novo}`); ligar(s.id, novo, p, true);
+          log(`proxy criado por ${s.login}: ${p.nome} -> ${p.destino}`);
+          return json(res, 201, vistaProxy(s.id, novo, p, true)), true;
+        }
+        const atual = pid && lista[pid];
+        if (!atual) return json(res, 404, {erro: "proxy não encontrado"}), true;
+        if (req.method === "PUT") {
+          let nome = atual.nome;
+          if (b.nome !== undefined && b.nome !== atual.nome) {
+            const nm = nomeOk(b.nome); if (nm.erro) return json(res, 400, nm), true;
+            if (nomesProxy.has(nm.n)) return json(res, 409, {erro: "este nome já está em uso: escolha outro"}), true;
+            nome = nm.n;
+          }
+          const p = await camposProxy(b, atual); if (p.erro) return json(res, 400, p), true;
+          if (b.novaChave) p.chave = crypto.randomBytes(24).toString("base64url");   // corta TVs/links antigos
+          nomesProxy.delete(atual.nome); nomesProxy.set(nome, `${s.id}/${pid}`);
+          Object.assign(p, {nome, t: agora()}); lista[pid] = p; gravarProxies(s.id, lista); ligar(s.id, pid, p, true);
+          return json(res, 200, vistaProxy(s.id, pid, p, true)), true;
+        }
+        if (req.method === "DELETE") {
+          delete lista[pid]; gravarProxies(s.id, lista); nomesProxy.delete(atual.nome); ligar(s.id, pid, null, false);
+          return json(res, 200, {ok: true}), true;
+        }
+        return json(res, 405, {erro: "método não permitido"}), true;
+      }
+      // ----- administracao: quem pode criar proxies -----
+      const ma = /^\/api\/admin\/usuarios(?:\/([a-z0-9._-]+))?$/.exec(caminho);
+      if (ma || caminho.startsWith("/api/admin")) {
+        if (!ehAdmin(s.login)) return json(res, 403, {erro: "só administradores"}), true;
+        if (ma && !ma[1] && req.method === "GET") return json(res, 200, {usuarios: Object.values(usuarios).sort((a, b) => a.login.localeCompare(b.login)).map(u => ({
+          login: u.login, criado: u.criado, admin: ehAdmin(u.login), podeProxy: podeProxy(u), proxies: Object.keys(lerProxies(u.id)).length,
+          paineis: Object.keys(lerPaineis(u.id)).length, midia_bytes: usoMidia(u.id)}))}), true;
+        if (ma && ma[1] && req.method === "PUT") {
+          const u = usuarios[ma[1]]; if (!u) return json(res, 404, {erro: "usuário não encontrado"}), true;
+          const b = await jsonCorpo(req, 4096);
+          if (b.podeProxy !== undefined) {
+            u.podeProxy = !!b.podeProxy; gravar(ARQ_US, usuarios);
+            for (const [pid, p] of Object.entries(lerProxies(u.id))) ligar(u.id, pid, p, podeProxy(u));   // retirar a autorizacao desliga os proxies na hora
+            log(`admin ${s.login}: ${u.login} ${u.podeProxy ? "pode" : "não pode"} criar proxies`);
+          }
+          return json(res, 200, {login: u.login, podeProxy: podeProxy(u), admin: ehAdmin(u.login)}), true;
+        }
+        return json(res, 404, {erro: "não encontrado"}), true;
+      }
       if (caminho === "/api/conta/senha" && req.method === "POST") {
         const b = await jsonCorpo(req, 4096), u = usuarios[s.login];
         if (estourou("us:" + s.login, 8, 900e3)) return json(res, 429, {erro: "muitas tentativas; aguarde 15 minutos"}), true;

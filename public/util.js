@@ -39,12 +39,14 @@
   // Proxy de dashboards: um link do sistema configurado (ex.: https://grafana2.../d/abc?kiosk) passa a abrir
   // pela porta do proxy no mesmo servidor do painel, mantendo caminho, busca e #. Outros links nao mudam.
   // proxies: [{destino, porta, host, publico}] (de /api/info): publico > nome na porta compartilhada > porta propria
+  // proxy de usuario ({publico, chave}, da conta): entra por /__gti/entrar, que poe a chave em cookie e volta ao caminho
   function viaProxy(url, proxies, loc) {
     if (!proxies || !proxies.length) return url;
     let u;
     try { u = new URL(url); } catch { return url; }
     const p = proxies.find(x => x.destino === u.origin || (x.enderecos || []).includes(u.origin));
     if (!p) return url;
+    if (p.chave && p.publico) return `${p.publico}/__gti/entrar?k=${encodeURIComponent(p.chave)}&volta=${encodeURIComponent(u.pathname + u.search + u.hash)}`;
     // painel aberto pelo IP (sem DNS/NPM): com porta propria configurada, vai por ela mesmo havendo HOST
     const porIp = /^(\d+\.){3}\d+$|^\[|^localhost$/.test(loc.hostname) && p.porta;
     const base = p.publico || (p.host && !porIp ? `${loc.protocol}//${p.host}` : `${loc.protocol}//${loc.hostname}:${p.porta}`);

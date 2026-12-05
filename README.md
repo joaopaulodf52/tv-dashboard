@@ -9,7 +9,6 @@ Tela de NOC para TVs e monitores da Codevasf. A tela é dividida em até 4 área
 - **Retomada automática:** se a última tela foi a de exibição, ao reabrir naquele navegador os links já estão rodando.
 - **Feito para ficar ligado:** veja [Confiabilidade na TV](#confiabilidade-na-tv) (atualização sozinha a cada deploy, tela sempre acesa, recuperação de queda de rede, abre mesmo com o servidor fora).
 - **Mídia fixa:** o logo da Codevasf já vem na biblioteca de mídia, em todo navegador, e não pode ser apagado.
-- **Stack completa (`deploy/`):** painel + Grafana com o dashboard "Monitor B3" (ações e FIIs) + coletor de cotações. Veja [`deploy/README.md`](deploy/README.md).
 - **Limpar os dados do navegador** (ou janela anônima) apaga a configuração local: para não perder, guarde-a num painel da sua conta.
 
 ## Subir em outro local
@@ -50,7 +49,7 @@ docker run -d --name gti-uit --restart unless-stopped -p 8080:3000 gti-uit
 | Backup | copie a pasta `./dados` (contas, painéis com versões e mídia das contas) |
 | Restaurar | pare o painel, devolva a pasta `./dados` (dono uid 1000) e suba de novo |
 | Versões de um painel | `GET /api/paineis/<id>/versoes` (com a sessão da conta) traz as 20 últimas configurações |
-| Testar o servidor | `node test.js` (Node 18 ou mais) |
+| Testar o servidor | `node test.js` (Node 22 ou mais; a imagem usa o Node 26 LTS) |
 
 **Atrás de proxy (nginx, Traefik, NPM):** funciona também num subcaminho, como `location /painel/ { proxy_pass http://painel:3000/; }`, porque a página usa caminhos relativos.
 
@@ -197,6 +196,30 @@ PROXY_1_HOST=grafana-tv.interno.gov.br              # com https: host no NPM int
 - `PROXY_N_TIPO=generico` (padrão para destinos sem "grafana" no nome): repassa tudo, retira `X-Frame-Options`/`frame-ancestors`, ajusta cookies (`Domain`, `Secure`, `SameSite`) e redirecionamentos, repassa WebSocket; sem guarda de leitura.
 - Certificado do destino por CA interna ou ICP-Brasil: `PROXY_CA=/certs/ca.pem`. `PROXY_INSEGURO=1` só para teste.
 
+### Proxies dos usuários (configurados no painel)
+
+Além dos proxies do `.env` (do administrador, iguais para todos), cada conta **autorizada** pode criar os seus pela tela, na janela **Sua conta → Proxies de dashboards**: nome, endereço do sistema, tipo (Grafana ou outro), token de leitura, dashboards liberados, outros endereços do mesmo sistema e modo TV. Só as TVs conectadas à conta do dono usam esses proxies; nos itens, cadastra-se o link normal do sistema.
+
+**Administrador (`.env`):**
+
+| Variável | Exemplo | Para quê |
+|---|---|---|
+| `PROXY_USUARIOS_URL` | `https://{nome}.tv.exemplo.gov.br` | endereço de cada proxy. Precisa de DNS curinga `*.tv.exemplo.gov.br` apontando para o painel e, no proxy reverso, um host curinga com certificado curinga → `tv-painel:3100` (`PROXY_PORTA`) |
+| `PROXY_USUARIOS_DESTINOS` | `10.10.0.25,10.20.0.0/16,*.exemplo.gov.br` | **únicos** destinos que os usuários podem usar (IPs, redes, nomes; `*.` vale para subdomínios). Vazio = recurso desligado |
+| `CONTAS_ADMIN` | `joao.silva,maria` | administradores: na janela **Administração** marcam quais contas podem criar proxies (administrador sempre pode) |
+
+**Segurança:**
+
+- **Destino:** só o que está em `PROXY_USUARIOS_DESTINOS`. Loopback, `0.0.0.0`, link-local (inclui `169.254.169.254`, metadados de nuvem) e multicast nunca. A lista é conferida no cadastro **e na resolução DNS de cada conexão**: um nome liberado que passe a apontar para outro lugar é recusado (`EDESTINO`).
+- **Acesso:** cada proxy tem uma chave secreta (192 bits). O painel abre o proxy por `/__gti/entrar?k=<chave>`, que grava a chave em cookie `HttpOnly` do endereço do proxy e volta ao caminho pedido (sem redirecionamento para fora). Sem a chave: 403. **Gerar nova chave** corta as TVs e links antigos; as TVs da conta recebem a nova em até 1 minuto.
+- **Grafana:** a mesma guarda somente leitura dos proxies do `.env` (só o que um dashboard em kiosk usa) e a lista de dashboards do usuário. O token fica só no servidor (`dados/contas/<id>/proxies.json`) e nunca volta para o navegador.
+- **Autorização:** retirar a autorização desliga os proxies da conta na hora (ficam guardados). No máximo 10 proxies por conta; o nome é único entre todos e alguns são reservados (`painel`, `www`, `api`, `admin`…).
+
+**http ou https:** a chave vai em cookie carregado dentro do iframe do painel.
+
+- **Proxies em https:** o cookie vai como `SameSite=None; Secure; Partitioned` e funciona com o painel em qualquer endereço.
+- **Proxies em http:** o navegador só aceita o cookie se o painel estiver **no mesmo site**. Abra o painel por `http://painel.tv.exemplo.gov.br:<porta>` (o nome `painel` é reservado para isso), e não pelo IP. O painel avisa quando isso não acontece.
+
 ## API
 
 | Rota | O que faz |
@@ -204,6 +227,8 @@ PROXY_1_HOST=grafana-tv.interno.gov.br              # com https: host no NPM int
 | `GET /api/info` | `{"versao": "<hash>", "proxies": [{"destino", "porta", "publico", "login"}], "contas": true}`: versão do código, proxies configurados (sem token) e se as contas estão ligadas |
 | `GET /health` | `{"ok": true, "versao": "<hash>"}` |
 | `GET /tv` | a mesma página (endereço antigo das TVs, continua funcionando) |
+| `GET /api/conta/proxies`, `POST`, `PUT`/`DELETE /api/conta/proxies/<id>` | proxies da conta (escrita só para contas autorizadas; o token nunca é devolvido) |
+| `GET /api/admin/usuarios`, `PUT /api/admin/usuarios/<login>` | administração: `{"podeProxy": true}` |
 | `GET /api/proxies` | saúde e contadores de cada proxy (online, latência, último erro, requisições, erros, bloqueados, cache) — nunca o token |
 
 As rotas das contas estão em [Contas](#contas-painéis-guardados-no-servidor-opcional).

@@ -8,6 +8,8 @@ services:
       - "${PORTA:-8080}:3000"
       # proxy de dashboards: uma porta por sistema (mesma porta dentro e fora); ver PROXY_N_* no .env
       - "${PROXY_1_PORTA:-3001}:${PROXY_1_PORTA:-3001}"
+      # porta compartilhada: proxies por nome (PROXY_N_HOST) e proxies dos usuarios (PROXY_USUARIOS_URL)
+      - "${PROXY_PORTA:-3100}:${PROXY_PORTA:-3100}"
     env_file:
       - path: .env
         required: false

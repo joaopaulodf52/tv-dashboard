@@ -50,7 +50,7 @@ th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);verti
 <nav>
   <a href="#comecar">Comece em 4 passos</a><a href="#layout">Layout e divisórias</a><a href="#enquadrar">Enquadramento</a>
   <a href="#conteudo">Links, tempo e zoom</a><a href="#midia">Imagens e vídeos</a><a href="#exibir">Modo exibição</a>
-  <a href="#login">Login nos dashboards</a><a href="#conta">Sua conta: levar para a TV</a><a href="#privacidade">Privacidade</a>
+  <a href="#login">Login nos dashboards</a><a href="#conta">Sua conta: levar para a TV</a><a href="#proxies">Proxies de dashboards</a><a href="#privacidade">Privacidade</a>
   <a href="#rede">Dashboards da rede local</a><a href="#problemas">Problemas comuns</a>
 </nav>
 <main>
@@ -184,6 +184,28 @@ th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);verti
     <li>Se duas telas salvarem ao mesmo tempo, vale a última. O servidor guarda as 20 últimas versões de cada painel.</li>
     <li>Imagens e vídeos enviados <b>conectado</b> ficam na conta e aparecem em todas as TVs (veja <a href="#midia">Imagens e vídeos</a>).</li>
     <li>Se o botão <b>Entrar</b> não aparece, as contas não estão ligadas neste servidor: fale com o administrador.</li>
+  </ul>
+
+  <h2 id="proxies">Proxies de dashboards (contas autorizadas)</h2>
+  <p>Alguns sistemas não aparecem dentro do painel (área em branco) ou pedem login a cada troca. Um <b>proxy</b> resolve: a TV abre o sistema por um endereço do próprio servidor do painel, que libera a página na área e, no Grafana, entra com um token de leitura, sem login na TV.</p>
+  <ol>
+    <li>Peça a um administrador do painel para autorizar a sua conta (janela <b>Sua conta → Administração</b>).</li>
+    <li>Em <b>Sua conta → Proxies de dashboards → Novo proxy</b>, preencha:
+      <ul>
+        <li><b>Nome:</b> vira o endereço do proxy, mostrado logo abaixo do campo (ex.: <code>noc</code> → <code>noc.tv.…</code>).</li>
+        <li><b>Endereço do sistema:</b> como o servidor do painel alcança o sistema (ex.: <code>http://10.10.0.25:3000</code>). Só funcionam os destinos que o administrador liberou.</li>
+        <li><b>Tipo:</b> <i>Grafana</i> (somente leitura e modo TV) ou <i>Outro sistema</i> (Zabbix, GLPI…).</li>
+        <li><b>Token de leitura</b> (Grafana): o de uma <i>service account</i> com papel <i>Viewer</i>. Com ele, a TV abre sem login. O token fica só no servidor e não é mostrado de novo.</li>
+        <li><b>Dashboards liberados:</b> os uids que podem abrir (o uid está no link: <code>/d/<b>uid</b>/nome</code>). Vazio libera todos os que o token enxerga.</li>
+        <li><b>Outros endereços do mesmo sistema:</b> se as pessoas colam o link por outro nome (ex.: o endereço público do Grafana), coloque aqui.</li>
+        <li><b>Modo TV:</b> kiosk, todos os painéis cabendo na tela e esconder o "Powered by Grafana".</li>
+      </ul></li>
+    <li>Nos itens das áreas, cadastre o <b>link normal</b> do dashboard. O selo <span class="selo">via proxy</span> confirma que ele vai passar pelo proxy, com o estado (online, tempo de resposta, fora do ar).</li>
+  </ol>
+  <ul>
+    <li>Só as TVs <b>conectadas à sua conta</b> usam os seus proxies. Outra pessoa, mesmo com o link, não abre.</li>
+    <li><b>Gerar nova chave</b> (ao editar) corta qualquer acesso antigo. As TVs da sua conta recebem a nova chave sozinhas em até 1 minuto.</li>
+    <li>Se o painel avisar <i>"abra o painel por painel.…"</i>, os proxies estão em http e o painel foi aberto por outro endereço (por exemplo, pelo IP). Abra o painel pelo endereço indicado, ou peça ao administrador para usar https nos proxies.</li>
   </ul>
 
   <h2 id="privacidade">Privacidade e segurança</h2>

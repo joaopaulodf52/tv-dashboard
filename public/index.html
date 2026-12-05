@@ -186,6 +186,14 @@ input.bad{border-color:var(--red)}
 :root[data-tema=claro] .modal{background:rgba(20,26,38,.35)}
 :root[data-tema=claro] .mid .th{background:#e9edf3}
 #conta .box{width:min(520px,94vw)}
+#px .box{width:min(760px,94vw)}#adm .box{width:min(640px,94vw)}#px .box,#adm .box{overflow:auto}
+.px-info{margin-right:auto;min-width:0}.aviso-px{padding:10px 12px;border-radius:10px;background:#f5b84a1f;border:1px solid #f5b84a55;color:var(--txt)}.px-info small{overflow-wrap:anywhere}
+#px-form{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}#px-form h4{margin:0 0 12px;font-size:14px}
+.px-grade{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px}.px-grade .f small{color:var(--mut);font-size:12px;line-height:1.4}
+.px-grade .largo{grid-column:1/-1}#px-form.generico .so-grafana{display:none}
+.px-ck{display:flex!important;gap:7px;align-items:center;font-size:13px!important;font-weight:500!important;color:var(--txt)!important;letter-spacing:0!important;cursor:pointer}
+.px-ck input{width:auto;height:auto;margin:0}.px-ck.hidden{display:none!important}
+@media (max-width:640px){.px-grade{grid-template-columns:1fr}}
 .ct-abas{display:flex;gap:6px;margin-bottom:14px;padding:4px;border-radius:10px;background:var(--bg);border:1px solid var(--line)}
 .ct-abas button{flex:1;height:32px;border-radius:7px;color:var(--mut);font-weight:600}.ct-abas button.on{background:var(--panel2);color:var(--txt)}
 #conta .f{margin-top:10px}#conta .f label{display:block;font-size:12.5px;color:var(--mut);margin-bottom:5px}
@@ -271,8 +279,45 @@ input.bad{border-color:var(--red)}
         <div class="sy-linha"><input id="ct-atual-s" type="password" placeholder="Senha atual" autocomplete="current-password"><input id="ct-nova-s" type="password" placeholder="Senha nova (mín. 8)" autocomplete="new-password"><button class="btn sm" id="ct-trocar">Trocar</button></div>
         <p class="dica">Trocar a senha desconecta as outras TVs desta conta.</p>
       </details>
+      <div class="sy-linha"><button class="btn sm hidden" id="ct-px">Proxies de dashboards</button><button class="btn sm hidden" id="ct-adm">Administração</button></div>
       <div class="box-f"><button class="btn ghost sm" id="ct-solta">Usar esta tela sem painel</button><button class="btn ghost sm" id="ct-sair">Sair</button></div>
     </div>
+  </div>
+</div>
+<!-- proxies de dashboards da conta (contas autorizadas pelo administrador) -->
+<div class="modal hidden" id="px" role="dialog" aria-modal="true" aria-labelledby="px-t">
+  <div class="box">
+    <div class="box-h"><div><h3 id="px-t">Proxies de dashboards</h3><p>Abra nas TVs sistemas que não aparecem dentro de outra página (Grafana, Zabbix…), com token de leitura e modo TV. Só as TVs conectadas à sua conta usam estes proxies. Nos itens, cadastre o link normal do sistema: na exibição ele passa pelo proxy sozinho.</p></div>
+      <button class="ico" data-fechar title="Fechar (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <p class="dica aviso-px hidden" id="px-aviso"></p>
+    <ul id="px-lista" class="sy-lista"></ul>
+    <div class="sy-linha"><button class="btn primary sm" id="px-novo">Novo proxy</button></div>
+    <form id="px-form" class="hidden" novalidate>
+      <h4 id="px-ft">Novo proxy</h4>
+      <div class="px-grade">
+        <div class="f"><label for="px-nome">Nome</label><input id="px-nome" maxlength="32" placeholder="noc-grafana" autocapitalize="none" spellcheck="false"><small id="px-end"></small></div>
+        <div class="f"><label for="px-destino">Endereço do sistema</label><input id="px-destino" placeholder="http://10.10.0.25:3000" autocapitalize="none" spellcheck="false"><small>Como o servidor do painel alcança o sistema. Só destinos liberados pelo administrador.</small></div>
+        <div class="f largo"><label>Tipo</label><div class="seg" id="px-tipo"><button type="button" data-v="grafana" class="on">Grafana<small>somente leitura e modo TV</small></button><button type="button" data-v="generico">Outro sistema<small>repassa tudo (Zabbix, GLPI…)</small></button></div></div>
+        <div class="f so-grafana"><label for="px-token">Token de leitura (service account Viewer)</label><input id="px-token" type="password" autocomplete="off" placeholder="glsa_…"><small>Com token, a TV abre sem login. Ele fica só no servidor e não é mostrado de novo.</small>
+          <label class="px-ck hidden" id="px-tira-l"><input type="checkbox" id="px-tira"> remover o token guardado</label></div>
+        <div class="f so-grafana"><label for="px-dash">Dashboards liberados (uid)</label><input id="px-dash" placeholder="noc-rede, wifi-sede" autocapitalize="none" spellcheck="false"><small>Vazio = todos os que o token enxerga. O uid fica no link: /d/<b>uid</b>/nome.</small></div>
+        <div class="f largo"><label for="px-ends">Outros endereços do mesmo sistema (opcional)</label><input id="px-ends" placeholder="https://grafana.exemplo.gov.br" autocapitalize="none" spellcheck="false"><small>Links colados com estes endereços também passam pelo proxy (ex.: o nome público do Grafana). Separe por vírgula.</small></div>
+        <div class="f largo so-grafana"><label>Modo TV</label>
+          <label class="px-ck"><input type="checkbox" id="px-kiosk" checked> kiosk: sem menus, seletor de tempo e variáveis</label>
+          <label class="px-ck"><input type="checkbox" id="px-autofit"> todos os painéis cabem na tela</label>
+          <label class="px-ck"><input type="checkbox" id="px-logo" checked> esconder "Powered by Grafana"</label></div>
+        <label class="px-ck largo hidden" id="px-chave-l"><input type="checkbox" id="px-chave"> gerar nova chave de acesso (as TVs da conta recebem a nova sozinhas em até 1 minuto)</label>
+      </div>
+      <div class="box-f"><button type="button" class="btn ghost sm" id="px-cancela">Cancelar</button><button type="submit" class="btn primary sm" id="px-salva">Salvar proxy</button></div>
+    </form>
+  </div>
+</div>
+<!-- administracao: quem pode criar proxies -->
+<div class="modal hidden" id="adm" role="dialog" aria-modal="true" aria-labelledby="adm-t">
+  <div class="box">
+    <div class="box-h"><div><h3 id="adm-t">Administração</h3><p>Quem pode criar proxies de dashboards. Retirar a autorização desliga os proxies da conta na hora (eles ficam guardados). Administradores são definidos em CONTAS_ADMIN no servidor.</p></div>
+      <button class="ico" data-fechar title="Fechar (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <ul id="adm-lista" class="sy-lista"></ul>
   </div>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
@@ -303,9 +348,10 @@ const ICO = {
 };
 let cfg = padrao();
 // proxies de dashboards configurados no servidor (PROXY_N_* no .env): links desses sistemas abrem pela porta do proxy
-let PROXIES = [], CONTAS_ON = false, CONTA = null;
+let PROXIES = [], PROXIES_CONTA = [], CONTAS_ON = false, CONTA = null;   // PROXIES: do servidor (.env); PROXIES_CONTA: da conta conectada
 const infoServidor = api("api/info", {cache: "no-store"}).then(i => { PROXIES = i.proxies || []; CONTAS_ON = !!i.contas; versaoAtual = i.versao || null; }).catch(() => {});
-const final = u => paraEmbed(viaProxy(u, PROXIES, location));
+const todosProxies = () => [...PROXIES_CONTA, ...PROXIES];   // os da conta primeiro: sao os escolhidos por quem usa a tela
+const final = u => paraEmbed(viaProxy(u, todosProxies(), location));
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const temLinks = c => c.quadrants.slice(0, c.layout).some(q => q.links.some(l => urlOk(l.url)));
 const bytes = n => n < 2 ** 20 ? (n / 1024).toFixed(0) + " KB" : n < 2 ** 30 ? (n / 2 ** 20).toFixed(1) + " MB" : (n / 2 ** 30).toFixed(2) + " GB";
@@ -411,23 +457,25 @@ $("#seg-aj").addEventListener("click", e => { const b = e.target.closest("[data-
 let SAUDE = {}, ALCANCE = {};
 // o navegador consegue abrir o endereco do proxy? (no-cors: so interessa se a conexao acontece; DNS/porta fechada falham)
 const testando = new Set();
-function testarAlcance(base) {
+function testarAlcance(base, deUsuario) {
   if (base in ALCANCE || testando.has(base)) return;
   testando.add(base);
   const c = new AbortController(), t = setTimeout(() => c.abort(), 6000);
-  fetch(base + "/api/health", {mode: "no-cors", cache: "no-store", signal: c.signal})
+  fetch(base + (deUsuario ? "/__gti/ping" : "/api/health"), {mode: "no-cors", cache: "no-store", signal: c.signal})
     .then(() => true, () => false).then(ok => { clearTimeout(t); testando.delete(base); ALCANCE[base] = ok; if (!$("#settings").classList.contains("hidden")) desenharAreas(); });
 }
 function seloProxy(url) {
-  if (!urlOk(url) || viaProxy(url, PROXIES, location) === url) return "";
-  const o = new URL(url).origin, p = PROXIES.find(x => x.destino === o || (x.enderecos || []).includes(o));
-  const s = p && SAUDE[p.destino], base = new URL(viaProxy(url, PROXIES, location)).origin, daqui = ALCANCE[base];
-  testarAlcance(base);
+  const lista = todosProxies();
+  if (!urlOk(url) || viaProxy(url, lista, location) === url) return "";
+  const o = new URL(url).origin, p = lista.find(x => x.destino === o || (x.enderecos || []).includes(o));
+  const s = p && (p.chave ? SAUDE_CONTA[p.destino] : SAUDE[p.destino]), base = new URL(viaProxy(url, lista, location)).origin, daqui = ALCANCE[base];
+  testarAlcance(base, p && p.chave);
   // dois testes: o servidor alcanca o sistema (SAUDE) e ESTE navegador alcanca o endereco do proxy (ALCANCE)
   let txt = !s || s.online === null ? "verificando" : s.online ? `online · ${s.latencia_ms} ms` : "sistema fora do ar", ruim = s && s.online === false;
   if (daqui === false) { txt = `${base.replace(/^https?:\/\//, "")} inacessível deste navegador`; ruim = true; }
+  else if (p && p.chave && !cookieDoProxyOk()) { txt = `abra o painel por ${sugestaoPainel()}`; ruim = true; }
   const dica = daqui === false ? ` · este navegador não abre ${base}: confira DNS/NPM do nome ou use PROXY_N_PORTA e abra o painel pelo IP` : "";
-  return `<span class="tag proxy ${ruim ? "fora" : ""}" title="Abre pelo proxy do servidor (libera o iframe e o login)${s && s.ultimo_erro ? " · último erro: " + esc(s.ultimo_erro) : ""}${esc(dica)}">via proxy · ${esc(txt)}</span>`;
+  return `<span class="tag proxy ${ruim ? "fora" : ""}" title="Abre pelo proxy ${p && p.chave ? `"${esc(p.nome)}" da sua conta` : "do servidor"} (libera o iframe e o login)${s && s.ultimo_erro ? " · último erro: " + esc(s.ultimo_erro) : ""}${esc(dica)}">via proxy · ${esc(txt)}</span>`;
 }
 async function atualizarSaude() {
   if (!PROXIES.length) return;
@@ -967,6 +1015,105 @@ async function conferirPainel() {
 setInterval(conferirPainel, 60e3);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) conferirPainel(); });
 addEventListener("online", conferirPainel);
+/* ---------- proxies de dashboards da conta e administracao ----------
+   A TV conectada carrega os proxies do dono (com a chave de cada um) e os links desses sistemas passam a abrir por eles
+   (viaProxy). Recarrega a cada minuto: nova chave, proxy desligado pelo administrador ou destino trocado chegam sozinhos. */
+let PX_LISTA = [], SAUDE_CONTA = {}, pxEditando = null;
+// proxy em http: o navegador so guarda a chave (cookie no iframe) se o painel estiver no mesmo site dos proxies
+const dominioPx = () => (CONTA && CONTA.proxyModelo || "").replace(/^https?:\/\/\{nome\}\./, "").replace(/[:/].*$/, "");
+const sugestaoPainel = () => `painel.${dominioPx()}${location.port ? ":" + location.port : ""}`;
+function cookieDoProxyOk() {
+  const m = CONTA && CONTA.proxyModelo; if (!m || m.startsWith("https:")) return true;   // https: SameSite=None + Partitioned
+  const d = dominioPx(), h = location.hostname;
+  return h === d || h.endsWith("." + d);
+}
+async function carregarProxiesConta() {
+  let lista = [];
+  if (CONTA) { try { lista = (await api("api/conta/proxies", {cache: "no-store"})).proxies; } catch { return; } }   // falha de rede: mantem os atuais
+  PX_LISTA = lista;
+  const ativos = lista.filter(p => p.ativo && p.publico).map(p => ({destino: p.destino, enderecos: p.enderecos, publico: p.publico, chave: p.chave, tipo: p.tipo, nome: p.nome}));
+  const saude = Object.fromEntries(lista.filter(p => p.estado).map(p => [p.destino, p.estado]));
+  const mudou = JSON.stringify(ativos) !== JSON.stringify(PROXIES_CONTA), saudeMudou = JSON.stringify(saude) !== JSON.stringify(SAUDE_CONTA);
+  PROXIES_CONTA = ativos; SAUDE_CONTA = saude;
+  if (mudou && !$("#display").classList.contains("hidden")) telaExibicao();   // exibindo: links passam (ou deixam de passar) pelo proxy
+  else if ((mudou || saudeMudou) && !$("#settings").classList.contains("hidden") && !document.activeElement?.closest?.("#areas")) desenharAreas();
+  if (!$("#px").classList.contains("hidden")) desenharPx();
+}
+setInterval(() => { if (CONTA) carregarProxiesConta(); }, 60e3);
+const ICO_EDITAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
+function desenharPx() {
+  const modelo = CONTA && CONTA.proxyModelo;
+  $("#px-aviso").classList.toggle("hidden", cookieDoProxyOk());
+  $("#px-aviso").innerHTML = `⚠️ Os proxies estão em http e este painel foi aberto por <b>${esc(location.host)}</b>: o navegador não guarda a chave do proxy dentro do painel e os dashboards não abrem. Abra o painel por <b>${esc(location.protocol + "//" + sugestaoPainel())}</b> (peça ao administrador o DNS) ou use https nos proxies.`;
+  $("#px-lista").innerHTML = PX_LISTA.length ? PX_LISTA.map(p => {
+    const e = p.estado, [cls, st] = !p.ativo ? ["fora", "desligado: sem autorização"] : !e || e.online === null ? ["", "verificando"] : e.online ? ["", `online · ${e.latencia_ms} ms`] : ["fora", "sistema fora do ar"];
+    const det = p.tipo === "grafana" ? `Grafana · ${p.temToken ? "com token" : "sem token (login na TV)"}${p.dashboards.length ? ` · ${p.dashboards.length} dashboard(s)` : " · todos os dashboards"}` : "outro sistema";
+    return `<li data-id="${esc(p.id)}"><div class="px-info"><b>${esc(p.nome)}</b><span class="tag proxy ${cls}" title="${esc(e && e.ultimo_erro ? "último erro: " + e.ultimo_erro : "")}">${esc(st)}</span><br>
+      <small>${esc(p.destino)} → ${esc(p.publico || "")} · ${esc(det)}</small></div>
+      <button class="ico" data-op="editar" title="Editar">${ICO_EDITAR}</button><button class="ico del" data-op="excluir" title="Excluir">${ICO.del}</button></li>`;
+  }).join("") : `<li><span>Nenhum proxy ainda.${modelo ? ` Cada um ganha o endereço ${esc(modelo)}.` : ""}</span></li>`;
+}
+const marcarTipoPx = t => { document.querySelectorAll("#px-tipo button").forEach(b => { b.classList.toggle("on", b.dataset.v === t); b.setAttribute("aria-pressed", b.dataset.v === t); }); $("#px-form").classList.toggle("generico", t !== "grafana"); };
+const mostrarEndPx = () => { const n = $("#px-nome").value.trim().toLowerCase(); $("#px-end").textContent = CONTA && CONTA.proxyModelo ? "Endereço: " + CONTA.proxyModelo.replace("{nome}", n || "nome") : ""; };
+function abrirFormPx(p) {
+  pxEditando = p ? p.id : null;
+  $("#px-ft").textContent = p ? `Editar "${p.nome}"` : "Novo proxy";
+  $("#px-nome").value = p ? p.nome : ""; $("#px-destino").value = p ? p.destino : "";
+  $("#px-token").value = ""; $("#px-token").placeholder = p && p.temToken ? "guardado: em branco mantém o atual" : "glsa_…";
+  $("#px-tira").checked = false; $("#px-tira-l").classList.toggle("hidden", !(p && p.temToken));
+  $("#px-dash").value = p ? p.dashboards.join(", ") : ""; $("#px-ends").value = p ? p.enderecos.join(", ") : "";
+  $("#px-kiosk").checked = p ? p.kiosk : true; $("#px-autofit").checked = p ? p.autofit : false; $("#px-logo").checked = p ? p.semLogo : true;
+  $("#px-chave").checked = false; $("#px-chave-l").classList.toggle("hidden", !p);
+  marcarTipoPx(p ? p.tipo : "grafana"); mostrarEndPx();
+  $("#px-form").classList.remove("hidden"); $("#px-nome").focus();
+}
+$("#ct-px").onclick = async () => { fecharModais(); abrirModal("#px"); $("#px-form").classList.add("hidden"); desenharPx(); await carregarProxiesConta(); };
+$("#px-novo").onclick = () => abrirFormPx(null);
+$("#px-cancela").onclick = () => $("#px-form").classList.add("hidden");
+$("#px-nome").oninput = mostrarEndPx;
+$("#px-tipo").onclick = e => { const b = e.target.closest("[data-v]"); if (b) marcarTipoPx(b.dataset.v); };
+$("#px-form").onsubmit = async e => {
+  e.preventDefault();
+  const tipo = $("#px-tipo .on")?.dataset.v || "grafana";
+  const corpo = {nome: $("#px-nome").value.trim().toLowerCase(), destino: $("#px-destino").value.trim(), tipo,
+                 dashboards: tipo === "grafana" ? $("#px-dash").value : "", enderecos: $("#px-ends").value,
+                 kiosk: $("#px-kiosk").checked, autofit: $("#px-autofit").checked, semLogo: $("#px-logo").checked};
+  const tk = $("#px-token").value.trim();
+  if (tk && tipo === "grafana") corpo.token = tk; else if ($("#px-tira").checked || tipo !== "grafana" || !pxEditando) corpo.token = "";
+  if (pxEditando && $("#px-chave").checked) corpo.novaChave = true;
+  const b = $("#px-salva"); b.disabled = true;
+  try {
+    const r = await apiConta(pxEditando ? `api/conta/proxies/${pxEditando}` : "api/conta/proxies", {method: pxEditando ? "PUT" : "POST", body: JSON.stringify(corpo)});
+    $("#px-token").value = ""; $("#px-form").classList.add("hidden");
+    toast(`Proxy "${r.nome}" salvo: links de ${r.destino.replace(/^https?:\/\//, "")} passam por ${r.publico.replace(/^https?:\/\//, "")}`);
+    await carregarProxiesConta();
+  } catch (er) { toast("Não salvou: " + er.message, "err"); }
+  finally { b.disabled = false; }
+};
+$("#px-lista").onclick = async e => {
+  const b = e.target.closest("[data-op]"); if (!b) return;
+  const p = PX_LISTA.find(x => x.id === b.closest("li").dataset.id); if (!p) return;
+  if (b.dataset.op === "editar") return abrirFormPx(p);
+  if (b.dataset.confirma !== "1") { b.dataset.confirma = "1"; b.style.color = "var(--red)"; return toast(`Clique de novo para excluir o proxy "${p.nome}" (as TVs voltam a abrir o link direto)`, "err"); }
+  try { await apiConta(`api/conta/proxies/${p.id}`, {method: "DELETE"}); toast(`Proxy "${p.nome}" excluído`); await carregarProxiesConta(); }
+  catch (er) { toast("Não excluiu: " + er.message, "err"); }
+};
+async function desenharAdm() {
+  try {
+    const {usuarios} = await api("api/admin/usuarios", {cache: "no-store"});
+    $("#adm-lista").innerHTML = usuarios.map(u => `<li><div class="px-info"><b>${esc(u.login)}</b>${u.admin ? ' <span class="tag">administrador</span>' : ""}<br>
+      <small>${u.paineis} painel(is) · ${u.proxies} proxy(s) · ${(u.midia_bytes / 1048576).toFixed(1)} MB de mídia · desde ${new Date(u.criado).toLocaleDateString("pt-BR")}</small></div>
+      <label class="px-ck"><input type="checkbox" data-login="${esc(u.login)}" ${u.podeProxy ? "checked" : ""} ${u.admin ? "disabled" : ""}> pode criar proxies</label></li>`).join("");
+  } catch (e) { $("#adm-lista").innerHTML = `<li><span>Não carregou: ${esc(e.message)}</span></li>`; }
+}
+$("#ct-adm").onclick = () => { fecharModais(); abrirModal("#adm"); $("#adm-lista").innerHTML = "<li><span>Carregando…</span></li>"; desenharAdm(); };
+$("#adm-lista").onchange = async e => {
+  const c = e.target.closest("[data-login]"); if (!c) return;
+  try { await apiConta(`api/admin/usuarios/${encodeURIComponent(c.dataset.login)}`, {method: "PUT", body: JSON.stringify({podeProxy: c.checked})});
+        toast(`${c.dataset.login} ${c.checked ? "pode" : "não pode mais"} criar proxies`); desenharAdm(); }
+  catch (er) { c.checked = !c.checked; toast("Não alterou: " + er.message, "err"); }
+};
+document.querySelectorAll("[data-fechar]").forEach(b => b.onclick = fecharModais);
 function soltarPainel() { PAINEL = null; try { localStorage.removeItem(CHAVE_PAINEL); } catch {} ouvirPainel(); mostrarConta(); }
 function mostrarConta() {
   $("#b-conta").classList.toggle("hidden", !CONTAS_ON);
@@ -980,6 +1127,7 @@ function mostrarConta() {
   $("#ct-dica").textContent = abaConta === "criar" ? "Usuário: 3 a 32 letras minúsculas, números, ponto, hífen ou _. Senha: no mínimo 8 caracteres."
                                                    : "Sem entrar, o painel continua funcionando como antes, guardado só neste navegador.";
   document.querySelectorAll(".ct-abas button").forEach(b => { b.classList.toggle("on", b.dataset.aba === abaConta); b.setAttribute("aria-selected", b.dataset.aba === abaConta); });
+  $("#ct-px").classList.toggle("hidden", !(CONTA && CONTA.podeProxy)); $("#ct-adm").classList.toggle("hidden", !(CONTA && CONTA.admin));
   if (!CONTA) return;
   $("#ct-quem").textContent = CONTA.login; $("#ct-atual").textContent = PAINEL ? PAINEL.nome : "nenhum";
   $("#ct-lista").classList.toggle("hidden", false);
@@ -993,7 +1141,7 @@ function mostrarConta() {
 async function atualizarConta() {
   try { CONTA = await api("api/conta", {cache: "no-store"}); } catch { CONTA = null; }
   if (!CONTA && PAINEL) PAINEL = null;   // sessao expirou: a tela segue com a ultima configuracao guardada aqui
-  mostrarConta(); ouvirPainel();
+  mostrarConta(); ouvirPainel(); await carregarProxiesConta();
 }
 $("#b-conta").onclick = () => { mostrarConta(); abrirModal("#conta"); setTimeout(() => (CONTA ? $("#ct-novo") : $("#ct-login")).focus(), 50); };
 $("#ct-x").onclick = fecharModais;
@@ -1058,7 +1206,7 @@ $("#ct-trocar").onclick = async () => {
 $("#ct-solta").onclick = () => { soltarPainel(); toast("Esta tela não está mais ligada a um painel (a configuração atual continua aqui)"); };
 $("#ct-sair").onclick = async () => {
   try { await apiConta("api/conta/sair", {method: "POST"}); } catch {}
-  CONTA = null; soltarPainel(); await lerBiblioteca().catch(() => {}); fecharModais();
+  CONTA = null; soltarPainel(); await lerBiblioteca().catch(() => {}); await carregarProxiesConta(); fecharModais();
   toast("Saiu da conta. A configuração atual continua neste navegador.");
 };
 
@@ -1067,8 +1215,9 @@ $("#ct-sair").onclick = async () => {
   try { const g = localStorage.getItem(CHAVE); if (g) cfg = normalizar(JSON.parse(g)); }
   catch (e) { toast("Não leu a configuração guardada (" + e.message + "): usando uma vazia", "err"); }
   try { await Promise.race([Promise.all([lerBiblioteca(), infoServidor]), new Promise(ok => setTimeout(ok, 3000))]); } catch {}  // nunca deixa a tela em branco esperando  // sem IndexedDB (janela anonima de alguns navegadores): so os links funcionam
+  // conectado: os proxies da conta precisam estar carregados antes de montar a exibicao (no maximo 3 s de espera)
+  if (CONTAS_ON) await Promise.race([atualizarConta(), new Promise(ok => setTimeout(ok, 3000))]); else mostrarConta();
   if (cfg.mode === "display" && temLinks(cfg)) telaExibicao(); else telaConfig();
-  if (CONTAS_ON) atualizarConta(); else mostrarConta();   // conectado com painel: o SSE traz a versao mais nova
 })();
 </script>
 </body>
