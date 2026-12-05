@@ -78,7 +78,7 @@ const servidor = http.createServer((req, res) => {
   let rota;
   try { rota = decodeURIComponent(new URL(req.url, "http://x").pathname); } catch { return json(res, 400, {erro: "url invalida"}); }
   if (rota === "/health") return json(res, 200, {ok: true, versao: VERSAO});
-  if (rota === "/api/info" && req.method === "GET") return json(res, 200, {versao: VERSAO_INFO, proxies: PROXIES, contas: CONTAS.ativo(), proxyUsuarios: proxies.usuarios ? proxies.usuarios.modelo : null});
+  if (rota === "/api/info" && req.method === "GET") return json(res, 200, {versao: VERSAO_INFO, proxies: PROXIES, contas: CONTAS.ativo(), cadastro: CONTAS.cadastro(), proxyUsuarios: proxies.usuarios ? proxies.usuarios.modelo : null});
   if (rota === "/api/proxies" && req.method === "GET") return json(res, 200, PROXY.estados(CFG_PROXY, proxies));   // saude dos proxies (sem token)
   if (/^\/api\/(conta|paineis|midia|admin)(\/|$)/.test(rota)) { CONTAS.rota(req, res, rota, ipCliente(req)); return; }
   if (req.method !== "GET" && req.method !== "HEAD") return json(res, 405, {erro: "metodo nao permitido"});
@@ -87,6 +87,8 @@ const servidor = http.createServer((req, res) => {
   servir(req, res, alvo, new URL(req.url, "http://x").searchParams.get("v") === VERSAO && alvo.endsWith(".js"));
 });
 servidor.keepAliveTimeout = 65e3;   // maior que o keep-alive do proxy reverso (evita 502 esporadico em conexao reaproveitada)
+// envio de video de ate 100 MB por rede lenta: o padrao do Node (300 s para receber o pedido inteiro) cortava no meio
+servidor.requestTimeout = 30 * 60e3;
 servidor.listen(PORT, () => console.log(`gti-uit na porta ${PORT} (contas ${CONTAS.ativo() ? "em " + DADOS : "desligadas: sem pasta de dados gravavel"})`));
 
 // docker stop: fecha as conexoes SSE dos paineis (as TVs reconectam sozinhas) e sai na hora, sem esperar os 10 s do SIGKILL

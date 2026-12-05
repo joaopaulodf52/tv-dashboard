@@ -100,7 +100,6 @@ input.bad{border-color:var(--red)}
 .sy-lista{list-style:none;margin:10px 0 0;padding:0;max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px}
 .sy-lista li{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--line);font-size:13px}
 .sy-lista li:first-child{border-top:0}.sy-lista li span{margin-right:auto}.sy-lista li small{color:var(--mut)}
-.guia{margin:-14px 0 26px}.guia a{color:var(--blue)}
 /* modais */
 .modal{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:rgba(3,5,9,.7);backdrop-filter:blur(6px);animation:fade .2s ease}
 @keyframes fade{from{opacity:0}}
@@ -108,7 +107,7 @@ input.bad{border-color:var(--red)}
 .box.larga{width:min(1040px,94vw)}
 .box-h{display:flex;align-items:flex-start;gap:12px;margin-bottom:14px}.box-h>div{margin-right:auto}
 .box h3{font-size:17px;margin-bottom:4px}.box p{color:var(--mut);font-size:13.5px}
-.box-f{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;margin-top:14px}.box-f .esq{margin-right:auto;display:flex;gap:10px;flex-wrap:wrap}
+.box-f{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;margin-top:14px}
 /* biblioteca de midia */
 .drop{border:1.5px dashed var(--line2);border-radius:12px;padding:18px;display:flex;align-items:center;gap:14px;transition:border-color var(--t),background var(--t);margin-bottom:14px}
 .drop.sobre{border-color:var(--blue);background:#4f8cff10}
@@ -187,12 +186,12 @@ input.bad{border-color:var(--red)}
 :root[data-tema=claro] .mid .th{background:#e9edf3}
 #conta .box{width:min(520px,94vw)}
 #px .box{width:min(760px,94vw)}#adm .box{width:min(640px,94vw)}#px .box,#adm .box{overflow:auto}
-.px-info{margin-right:auto;min-width:0}.aviso-px{padding:10px 12px;border-radius:10px;background:#f5b84a1f;border:1px solid #f5b84a55;color:var(--txt)}.px-info small{overflow-wrap:anywhere}
+.px-info{margin-right:auto;min-width:0}.aviso-px code{font:600 14px ui-monospace,monospace;padding:1px 6px;border-radius:6px;background:var(--panel3);user-select:all}.aviso-px{padding:10px 12px;border-radius:10px;background:#f5b84a1f;border:1px solid #f5b84a55;color:var(--txt)}.px-info small{overflow-wrap:anywhere}
 #px-form{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}#px-form h4{margin:0 0 12px;font-size:14px}
 .px-grade{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px}.px-grade .f small{color:var(--mut);font-size:12px;line-height:1.4}
 .px-grade .largo{grid-column:1/-1}#px-form.generico .so-grafana{display:none}
 .px-ck{display:flex!important;gap:7px;align-items:center;font-size:13px!important;font-weight:500!important;color:var(--txt)!important;letter-spacing:0!important;cursor:pointer}
-.px-ck input{width:auto;height:auto;margin:0}.px-ck.hidden{display:none!important}
+.px-ck input{width:auto;height:auto;margin:0}#adm-lista .px-ck{white-space:nowrap}.px-ck.hidden{display:none!important}
 @media (max-width:640px){.px-grade{grid-template-columns:1fr}}
 .ct-abas{display:flex;gap:6px;margin-bottom:14px;padding:4px;border-radius:10px;background:var(--bg);border:1px solid var(--line)}
 .ct-abas button{flex:1;height:32px;border-radius:7px;color:var(--mut);font-weight:600}.ct-abas button.on{background:var(--panel2);color:var(--txt)}
@@ -275,6 +274,7 @@ input.bad{border-color:var(--red)}
       <ul id="ct-lista" class="sy-lista"></ul>
       <div class="sy-linha"><input id="ct-novo" placeholder="Nome do novo painel (ex.: TV Sala NOC)" maxlength="60"><button class="btn" id="ct-criar">Guardar a configuração atual</button></div>
       <p class="dica">Abrir um painel troca a configuração desta tela pela dele. Com um painel aberto, cada <b>Salvar</b> vai para o servidor e chega às outras TVs que usam o mesmo painel.</p>
+      <p class="dica aviso-px hidden" id="ct-temp">Você entrou com uma senha temporária dada pelo administrador: troque-a abaixo.</p>
       <details class="ct-senha"><summary>Alterar senha</summary>
         <div class="sy-linha"><input id="ct-atual-s" type="password" placeholder="Senha atual" autocomplete="current-password"><input id="ct-nova-s" type="password" placeholder="Senha nova (mín. 8)" autocomplete="new-password"><button class="btn sm" id="ct-trocar">Trocar</button></div>
         <p class="dica">Trocar a senha desconecta as outras TVs desta conta.</p>
@@ -315,9 +315,12 @@ input.bad{border-color:var(--red)}
 <!-- administracao: quem pode criar proxies -->
 <div class="modal hidden" id="adm" role="dialog" aria-modal="true" aria-labelledby="adm-t">
   <div class="box">
-    <div class="box-h"><div><h3 id="adm-t">Administração</h3><p>Quem pode criar proxies de dashboards. Retirar a autorização desliga os proxies da conta na hora (eles ficam guardados). Administradores são definidos em CONTAS_ADMIN no servidor.</p></div>
+    <div class="box-h"><div><h3 id="adm-t">Administração</h3><p>Contas do painel e quem pode criar proxies de dashboards. Retirar a autorização desliga os proxies da conta na hora (eles ficam guardados). Administradores são definidos em CONTAS_ADMIN no servidor.</p></div>
       <button class="ico" data-fechar title="Fechar (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <p class="dica aviso-px hidden" id="adm-senha" role="status"></p>
     <ul id="adm-lista" class="sy-lista"></ul>
+    <div class="sy-linha"><input id="adm-novo" placeholder="Usuário da nova conta" maxlength="32" autocapitalize="none" spellcheck="false"><button class="btn sm" id="adm-criar">Criar conta</button></div>
+    <p class="dica">A conta nova e a senha redefinida ganham uma senha temporária: repasse à pessoa, que troca no primeiro acesso. Redefinir desconecta as TVs da conta.</p>
   </div>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
@@ -349,7 +352,9 @@ const ICO = {
 let cfg = padrao();
 // proxies de dashboards configurados no servidor (PROXY_N_* no .env): links desses sistemas abrem pela porta do proxy
 let PROXIES = [], PROXIES_CONTA = [], CONTAS_ON = false, CONTA = null;   // PROXIES: do servidor (.env); PROXIES_CONTA: da conta conectada
-const infoServidor = api("api/info", {cache: "no-store"}).then(i => { PROXIES = i.proxies || []; CONTAS_ON = !!i.contas; versaoAtual = i.versao || null; }).catch(() => {});
+let CADASTRO_ON = true, infoFalhou = false;
+const infoServidor = api("api/info", {cache: "no-store"}).then(i => { PROXIES = i.proxies || []; CONTAS_ON = !!i.contas; CADASTRO_ON = i.cadastro !== false; versaoAtual = i.versao || null; })
+  .catch(() => { infoFalhou = true; });
 const todosProxies = () => [...PROXIES_CONTA, ...PROXIES];   // os da conta primeiro: sao os escolhidos por quem usa a tela
 const final = u => paraEmbed(viaProxy(u, todosProxies(), location));
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
@@ -462,7 +467,11 @@ function testarAlcance(base, deUsuario) {
   testando.add(base);
   const c = new AbortController(), t = setTimeout(() => c.abort(), 6000);
   fetch(base + (deUsuario ? "/__gti/ping" : "/api/health"), {mode: "no-cors", cache: "no-store", signal: c.signal})
-    .then(() => true, () => false).then(ok => { clearTimeout(t); testando.delete(base); ALCANCE[base] = ok; if (!$("#settings").classList.contains("hidden")) desenharAreas(); });
+    .then(() => true, () => false).then(ok => {
+      clearTimeout(t); testando.delete(base); ALCANCE[base] = ok;
+      if (!ok) setTimeout(() => delete ALCANCE[base], 120e3);   // falhou: testa de novo em 2 min (DNS/NPM corrigido)
+      if (!$("#settings").classList.contains("hidden") && !document.activeElement?.closest?.("#areas")) desenharAreas();
+    });
 }
 function seloProxy(url) {
   const lista = todosProxies();
@@ -529,7 +538,7 @@ $("#areas").addEventListener("focusout", e => {
   if (inp.dataset.k === "zoom") { inp.value = (l.zoom || 100) + "%"; inp.classList.remove("bad"); }
   if (inp.dataset.k === "url") {  // atualiza a etiqueta (Página / YouTube / Imagem / Vídeo)
     const lab = row.querySelector(".url label"), r = rotulo(l.url.trim());
-    lab.innerHTML = "Link ou mídia " + (r ? `<span class="tag ${r}">${TAG[r]}</span>` : "");
+    lab.innerHTML = "Link ou mídia " + (r ? `<span class="tag ${r}">${TAG[r]}</span>` : "") + seloProxy(l.url.trim());
   }
 });
 $("#areas").addEventListener("click", e => {
@@ -724,8 +733,17 @@ setInterval(() => areas.forEach(a => a.unico && a.recarregar()), 6 * 3600e3);
 let versaoAtual = null;
 async function conferirVersao() {
   try {
-    const {versao} = await api("api/info", {cache: "no-store"});
+    const i = await api("api/info", {cache: "no-store"}), {versao} = i;
     if (!versao) return;
+    // a TV ligou com o servidor fora (abriu pela copia do service worker): sem proxies, conta e painel. Voltou:
+    // exibindo, recomeca inteira; configurando (pode haver edicao sem salvar), so passa a usar o servidor
+    if (infoFalhou) {
+      infoFalhou = false;
+      if (!$("#display").classList.contains("hidden")) return location.reload();
+      PROXIES = i.proxies || []; CONTAS_ON = !!i.contas; CADASTRO_ON = i.cadastro !== false; versaoAtual = versao;
+      if (CONTAS_ON) atualizarConta(); else mostrarConta();
+      atualizarSaude(); return toast("Servidor do painel de volta");
+    }
     if (!versaoAtual) { versaoAtual = versao; return; }
     if (versao === versaoAtual) return;
     if (!$("#display").classList.contains("hidden")) location.reload();
@@ -733,6 +751,7 @@ async function conferirVersao() {
   } catch {}   // servidor fora: tenta de novo no proximo ciclo; a exibicao continua
 }
 setInterval(conferirVersao, 5 * 60e3);
+setInterval(() => { if (infoFalhou || contaPendente) { conferirVersao(); if (contaPendente) atualizarConta(); } }, 60e3);   // servidor fora: tenta a cada minuto
 // guarda o painel para abrir mesmo sem servidor (TV que liga antes da rede); so em https ou localhost
 if ("serviceWorker" in navigator && isSecureContext) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 
@@ -814,7 +833,7 @@ function criarArea(cell, links) {
     prox.classList.add("on"); if (prox !== saiu) saiu.classList.remove("on"); atual = prox;
     // o que saiu de cena e descarregado depois do fade: video escondido nao fica tocando nem gastando CPU
     if (rodar && saiu !== prox) timers.push(setTimeout(() => { if (saiu !== atual) esvaziar(saiu); }, 700));
-    bar.querySelector("b").textContent = l.title || (/^midia\//.test(l.url) ? l.url.slice(6).replace(/^\d+-/, "") : new URL(l.url).host);
+    bar.querySelector("b").textContent = l.title || (/^(api\/)?midia\//.test(l.url) ? l.url.replace(/^(api\/)?midia\/(\d+-)?/, "") : new URL(l.url).host);
     bar.querySelector("span").textContent = l.url;
     bar.querySelector("em").textContent = (rodar ? `${i + 1}/${links.length} · ${mostrarTempo(l.duration)}` : "") + ((l.zoom || 100) !== 100 ? ` · zoom ${l.zoom}%` : "");
     agendar(l);
@@ -968,7 +987,9 @@ const semModo = c => ({layout: c.layout, tela: c.tela, quadrants: c.quadrants});
 let PAINEL = null, fontePainel = null, abaConta = "entrar", versaoPainel = 0;   // versaoPainel: "t" do servidor ja aplicado ou enviado aqui
 try { PAINEL = JSON.parse(pref(CHAVE_PAINEL) || "null"); } catch {}
 const apiConta = (c, op = {}) => api(c, {...op, headers: {"X-GTI": "1", "Content-Type": "application/json", ...(op.headers || {})}});
-async function enviarPainel() {
+let filaEnvio = Promise.resolve();
+const enviarPainel = () => (filaEnvio = filaEnvio.then(enviarPainelAgora));
+async function enviarPainelAgora() {
   if (!CONTA || !PAINEL) return;
   try { const d = await apiConta(`api/paineis/${PAINEL.id}`, {method: "PUT", body: JSON.stringify({cfg: semModo(cfg)})}); if (d && d.t) versaoPainel = Math.max(versaoPainel, d.t); }
   catch (e) { toast("Não salvou no painel " + PAINEL.nome + ": " + e.message, "err"); }
@@ -1046,7 +1067,7 @@ function desenharPx() {
   $("#px-aviso").classList.toggle("hidden", cookieDoProxyOk());
   $("#px-aviso").innerHTML = `⚠️ Os proxies estão em http e este painel foi aberto por <b>${esc(location.host)}</b>: o navegador não guarda a chave do proxy dentro do painel e os dashboards não abrem. Abra o painel por <b>${esc(location.protocol + "//" + sugestaoPainel())}</b> (peça ao administrador o DNS) ou use https nos proxies.`;
   $("#px-lista").innerHTML = PX_LISTA.length ? PX_LISTA.map(p => {
-    const e = p.estado, [cls, st] = !p.ativo ? ["fora", "desligado: sem autorização"] : !e || e.online === null ? ["", "verificando"] : e.online ? ["", `online · ${e.latencia_ms} ms`] : ["fora", "sistema fora do ar"];
+    const e = p.estado, [cls, st] = !p.ativo ? ["fora", "desligado: " + (p.motivo || "sem autorização")] : !e || e.online === null ? ["", "verificando"] : e.online ? ["", `online · ${e.latencia_ms} ms`] : ["fora", "sistema fora do ar"];
     const det = p.tipo === "grafana" ? `Grafana · ${p.temToken ? "com token" : "sem token (login na TV)"}${p.dashboards.length ? ` · ${p.dashboards.length} dashboard(s)` : " · todos os dashboards"}` : "outro sistema";
     return `<li data-id="${esc(p.id)}"><div class="px-info"><b>${esc(p.nome)}</b><span class="tag proxy ${cls}" title="${esc(e && e.ultimo_erro ? "último erro: " + e.ultimo_erro : "")}">${esc(st)}</span><br>
       <small>${esc(p.destino)} → ${esc(p.publico || "")} · ${esc(det)}</small></div>
@@ -1103,10 +1124,33 @@ async function desenharAdm() {
     const {usuarios} = await api("api/admin/usuarios", {cache: "no-store"});
     $("#adm-lista").innerHTML = usuarios.map(u => `<li><div class="px-info"><b>${esc(u.login)}</b>${u.admin ? ' <span class="tag">administrador</span>' : ""}<br>
       <small>${u.paineis} painel(is) · ${u.proxies} proxy(s) · ${(u.midia_bytes / 1048576).toFixed(1)} MB de mídia · desde ${new Date(u.criado).toLocaleDateString("pt-BR")}</small></div>
-      <label class="px-ck"><input type="checkbox" data-login="${esc(u.login)}" ${u.podeProxy ? "checked" : ""} ${u.admin ? "disabled" : ""}> pode criar proxies</label></li>`).join("");
+      <label class="px-ck"><input type="checkbox" data-login="${esc(u.login)}" ${u.podeProxy ? "checked" : ""} ${u.admin ? "disabled" : ""}> pode criar proxies</label>
+      <button class="btn sm ghost" data-op="senha" data-u="${esc(u.login)}" title="Gera uma senha temporária">Nova senha</button>
+      ${u.admin ? "" : `<button class="ico del" data-op="apagar" data-u="${esc(u.login)}" title="Apagar a conta (painéis, mídia e proxies)">${ICO.del}</button>`}</li>`).join("");
   } catch (e) { $("#adm-lista").innerHTML = `<li><span>Não carregou: ${esc(e.message)}</span></li>`; }
 }
-$("#ct-adm").onclick = () => { fecharModais(); abrirModal("#adm"); $("#adm-lista").innerHTML = "<li><span>Carregando…</span></li>"; desenharAdm(); };
+$("#ct-adm").onclick = () => { fecharModais(); abrirModal("#adm"); $("#adm-senha").classList.add("hidden"); $("#adm-lista").innerHTML = "<li><span>Carregando…</span></li>"; desenharAdm(); };
+const mostrarSenhaAdm = (login, senha) => { const el = $("#adm-senha"); el.classList.remove("hidden");
+  el.innerHTML = `Senha temporária de <b>${esc(login)}</b>: <code>${esc(senha)}</code> (aparece só agora: copie e repasse).`; };
+$("#adm-lista").onclick = async e => {
+  const b = e.target.closest("button[data-op]"); if (!b) return;
+  const login = b.dataset.u;
+  if (b.dataset.confirma !== "1") {
+    b.dataset.confirma = "1"; b.style.color = "var(--red)";
+    return toast(b.dataset.op === "apagar" ? `Clique de novo para apagar a conta "${login}" com painéis, mídia e proxies` : `Clique de novo para gerar nova senha para "${login}" (desconecta as TVs dela)`, "err");
+  }
+  try {
+    if (b.dataset.op === "apagar") { await apiConta(`api/admin/usuarios/${encodeURIComponent(login)}`, {method: "DELETE"}); toast(`Conta "${login}" apagada`); }
+    else { const r = await apiConta(`api/admin/usuarios/${encodeURIComponent(login)}`, {method: "PUT", body: JSON.stringify({novaSenha: true})}); mostrarSenhaAdm(r.login, r.senha); }
+    desenharAdm();
+  } catch (er) { toast("Não fez: " + er.message, "err"); }
+};
+$("#adm-criar").onclick = async () => {
+  const login = $("#adm-novo").value.trim().toLowerCase(); if (!login) return toast("Digite o usuário da nova conta", "err");
+  try { const r = await apiConta("api/admin/usuarios", {method: "POST", body: JSON.stringify({login})}); $("#adm-novo").value = ""; mostrarSenhaAdm(r.login, r.senha); desenharAdm(); }
+  catch (er) { toast("Não criou: " + er.message, "err"); }
+};
+$("#adm-novo").onkeydown = e => { if (e.key === "Enter") $("#adm-criar").click(); };
 $("#adm-lista").onchange = async e => {
   const c = e.target.closest("[data-login]"); if (!c) return;
   try { await apiConta(`api/admin/usuarios/${encodeURIComponent(c.dataset.login)}`, {method: "PUT", body: JSON.stringify({podeProxy: c.checked})});
@@ -1126,11 +1170,14 @@ function mostrarConta() {
   $("#ct-senha").autocomplete = abaConta === "criar" ? "new-password" : "current-password";
   $("#ct-dica").textContent = abaConta === "criar" ? "Usuário: 3 a 32 letras minúsculas, números, ponto, hífen ou _. Senha: no mínimo 8 caracteres."
                                                    : "Sem entrar, o painel continua funcionando como antes, guardado só neste navegador.";
+  if (!CADASTRO_ON && abaConta === "criar") abaConta = "entrar";
+  $(".ct-abas").classList.toggle("hidden", !CADASTRO_ON);   // cadastro fechado: contas so pelo administrador
   document.querySelectorAll(".ct-abas button").forEach(b => { b.classList.toggle("on", b.dataset.aba === abaConta); b.setAttribute("aria-selected", b.dataset.aba === abaConta); });
   $("#ct-px").classList.toggle("hidden", !(CONTA && CONTA.podeProxy)); $("#ct-adm").classList.toggle("hidden", !(CONTA && CONTA.admin));
-  if (!CONTA) return;
+  if (!CONTA) { if (!CADASTRO_ON) $("#ct-dica").textContent = "Sem entrar, o painel continua funcionando, guardado só neste navegador. Conta: peça ao administrador."; return; }
+  $("#ct-temp").classList.toggle("hidden", !CONTA.senhaTemporaria);
+  if (CONTA.senhaTemporaria) $(".ct-senha").open = true;
   $("#ct-quem").textContent = CONTA.login; $("#ct-atual").textContent = PAINEL ? PAINEL.nome : "nenhum";
-  $("#ct-lista").classList.toggle("hidden", false);
   $("#ct-lista").innerHTML = CONTA.paineis.length ? CONTA.paineis.map(p => `<li class="${PAINEL && PAINEL.id === p.id ? "atual" : ""}" data-id="${esc(p.id)}">
       <span><b>${esc(p.nome)}</b><br><small>alterado em ${new Date(p.atualizado).toLocaleString("pt-BR")}</small></span>
       ${PAINEL && PAINEL.id === p.id ? "<small>nesta tela</small>" : `<button class="btn sm" data-op="abrir">Abrir</button>`}
@@ -1138,8 +1185,13 @@ function mostrarConta() {
       <button class="ico del" data-op="excluir" title="Excluir">${ICO.del}</button></li>`).join("")
     : `<li><span>Nenhum painel ainda. Dê um nome abaixo para guardar a configuração atual.</span></li>`;
 }
+let contaPendente = false;   // servidor fora: a TV segue com o painel guardado e confere a conta a cada minuto
 async function atualizarConta() {
-  try { CONTA = await api("api/conta", {cache: "no-store"}); } catch { CONTA = null; }
+  try { CONTA = await api("api/conta", {cache: "no-store"}); contaPendente = false; }
+  catch (e) {
+    if (e.status !== 401) { contaPendente = true; mostrarConta(); return; }
+    CONTA = null; contaPendente = false;
+  }
   if (!CONTA && PAINEL) PAINEL = null;   // sessao expirou: a tela segue com a ultima configuracao guardada aqui
   mostrarConta(); ouvirPainel(); await carregarProxiesConta();
 }
@@ -1200,7 +1252,7 @@ $("#ct-criar").onclick = async () => {
 $("#ct-novo").onkeydown = e => { if (e.key === "Enter") $("#ct-criar").click(); };
 $("#ct-trocar").onclick = async () => {
   try { await apiConta("api/conta/senha", {method: "POST", body: JSON.stringify({atual: $("#ct-atual-s").value, nova: $("#ct-nova-s").value})});
-        $("#ct-atual-s").value = $("#ct-nova-s").value = ""; toast("Senha trocada; as outras TVs desta conta foram desconectadas"); }
+        $("#ct-atual-s").value = $("#ct-nova-s").value = ""; toast("Senha trocada; as outras TVs desta conta foram desconectadas"); atualizarConta(); }
   catch (e) { toast("Não trocou: " + e.message, "err"); }
 };
 $("#ct-solta").onclick = () => { soltarPainel(); toast("Esta tela não está mais ligada a um painel (a configuração atual continua aqui)"); };

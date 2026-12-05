@@ -24,13 +24,14 @@ docker compose up -d --build
 
 Abra `http://IP_DO_SERVIDOR:8080`, ou a porta definida no `.env`.
 
-**Usando a imagem pronta (sem compilar no servidor):** a cada push na `main`, o GitHub Actions roda o teste e publica `ghcr.io/joaopaulodf52/tv-dashboard:latest` para amd64 e arm64, o que inclui o Raspberry Pi.
+**Servidor sem acesso à internet ou sem compilar nele:** não há imagem publicada num registry. Gere a imagem numa máquina com Docker e leve o arquivo:
 
 ```sh
-docker compose pull && docker compose up -d
+docker build -t gti-uit:local . && docker save gti-uit:local | gzip > gti-uit.tar.gz   # na máquina com internet
+docker load < gti-uit.tar.gz && docker compose up -d                                   # no servidor (sem --build)
 ```
 
-Se o `pull` pedir login (`unauthorized`), o pacote ainda está privado. Para torná-lo público, vá em GitHub → seu perfil → Packages → `tv-dashboard` → Package settings → Change visibility → Public. Outra opção é fazer `docker login ghcr.io` com um token que tenha `read:packages`.
+Para Raspberry Pi (arm64) a partir de um PC amd64: `docker buildx build --platform linux/arm64 -t gti-uit:local --load .`
 
 **Sem docker compose:**
 
@@ -56,8 +57,8 @@ docker run -d --name gti-uit --restart unless-stopped -p 8080:3000 gti-uit
 **udocker / podman rootless:** não precisa de volume nem de permissão de gravação. Exemplo com udocker:
 
 ```sh
-udocker pull ghcr.io/joaopaulodf52/tv-dashboard:latest
-udocker create --name=gti-uit ghcr.io/joaopaulodf52/tv-dashboard:latest
+udocker load -i gti-uit.tar          # o arquivo do "docker save" acima, descompactado
+udocker create --name=gti-uit gti-uit:local
 nohup udocker run -e PORT=8080 gti-uit > gti-uit.log 2>&1 &
 ```
 
@@ -206,14 +207,14 @@ Além dos proxies do `.env` (do administrador, iguais para todos), cada conta **
 |---|---|---|
 | `PROXY_USUARIOS_URL` | `https://{nome}.tv.exemplo.gov.br` | endereço de cada proxy. Precisa de DNS curinga `*.tv.exemplo.gov.br` apontando para o painel e, no proxy reverso, um host curinga com certificado curinga → `tv-painel:3100` (`PROXY_PORTA`) |
 | `PROXY_USUARIOS_DESTINOS` | `10.10.0.25,10.20.0.0/16,*.exemplo.gov.br` | **únicos** destinos que os usuários podem usar (IPs, redes, nomes; `*.` vale para subdomínios). Vazio = recurso desligado |
-| `CONTAS_ADMIN` | `joao.silva,maria` | administradores: na janela **Administração** marcam quais contas podem criar proxies (administrador sempre pode) |
+| `CONTAS_ADMIN` | `joao.silva,maria` | administradores: na janela **Administração** marcam quais contas podem criar proxies (administrador sempre pode), criam e apagam contas e geram senha nova |
 
 **Segurança:**
 
 - **Destino:** só o que está em `PROXY_USUARIOS_DESTINOS`. Loopback, `0.0.0.0`, link-local (inclui `169.254.169.254`, metadados de nuvem) e multicast nunca. A lista é conferida no cadastro **e na resolução DNS de cada conexão**: um nome liberado que passe a apontar para outro lugar é recusado (`EDESTINO`).
 - **Acesso:** cada proxy tem uma chave secreta (192 bits). O painel abre o proxy por `/__gti/entrar?k=<chave>`, que grava a chave em cookie `HttpOnly` do endereço do proxy e volta ao caminho pedido (sem redirecionamento para fora). Sem a chave: 403. **Gerar nova chave** corta as TVs e links antigos; as TVs da conta recebem a nova em até 1 minuto.
 - **Grafana:** a mesma guarda somente leitura dos proxies do `.env` (só o que um dashboard em kiosk usa) e a lista de dashboards do usuário. O token fica só no servidor (`dados/contas/<id>/proxies.json`) e nunca volta para o navegador.
-- **Autorização:** retirar a autorização desliga os proxies da conta na hora (ficam guardados). No máximo 10 proxies por conta; o nome é único entre todos e alguns são reservados (`painel`, `www`, `api`, `admin`…).
+- **Autorização:** retirar a autorização desliga os proxies da conta na hora (ficam guardados). Se o administrador tirar um IP de `PROXY_USUARIOS_DESTINOS`, os proxies que apontam para ele ficam desligados ao reiniciar ("destino fora da lista do administrador"). No máximo 10 proxies por conta; o nome é único entre todos e alguns são reservados (`painel`, `www`, `api`, `admin`…).
 
 **http ou https:** a chave vai em cookie carregado dentro do iframe do painel.
 
@@ -240,6 +241,11 @@ O painel continua aberto: sem entrar, tudo fica só no navegador, como antes. Qu
 - **Vários painéis com nome** ("TV Sala NOC", "TV Recepção"). Em qualquer TV: **Entrar → Abrir** o painel. Com um painel aberto, cada **Salvar** vai para o servidor e chega na hora às outras TVs que usam o mesmo painel (inclusive às que estão exibindo). Além do aviso instantâneo (SSE), cada TV confere a versão do painel a cada minuto e aplica se mudou: cobre conexão cortada por proxy ou firewall, sem desfazer edição local ainda não salva. As últimas 20 versões ficam guardadas.
 - **Imagens e vídeos da conta**: conectado, o que é enviado em **Mídia** vai para o servidor e aparece em qualquer TV em que a pessoa entrar (vídeo com avanço por faixa, `Range`).
 - **A TV fica conectada** por 180 dias; **Sair** encerra a sessão, e **Alterar senha** desconecta as outras TVs da conta.
+- **Servidor fora quando a TV liga** (queda de energia): a TV abre pela cópia local, segue com o último painel e confere o servidor a cada minuto; quando ele volta, a exibição recomeça sozinha com conta, painel e proxies.
+
+**Quem cria contas** (`CONTAS_CADASTRO`): `aberto` (padrão) deixa qualquer pessoa criar conta pela aba **Criar conta**; `fechado` some com a aba e só os administradores (`CONTAS_ADMIN`) criam contas, na janela **Administração**. Os logins de `CONTAS_ADMIN` ainda podem se cadastrar com o cadastro fechado, para o primeiro administrador entrar. **Painel exposto na internet: use `fechado`**, senão qualquer um cria conta e guarda mídia no servidor.
+
+Na janela **Administração** (só administradores): criar conta, **Nova senha** (senha temporária para quem esqueceu; desconecta as TVs da conta), **apagar conta** (com painéis, mídia e proxies) e autorizar proxies. A senha temporária aparece uma vez para o administrador repassar, e a pessoa é lembrada de trocá-la ao entrar.
 
 | Segurança | Como |
 |---|---|
@@ -247,14 +253,14 @@ O painel continua aberto: sem entrar, tudo fica só no navegador, como antes. Qu
 | Sessão | token aleatório guardado no servidor só como hash; cookie `HttpOnly`, `SameSite=Lax` e `Secure` em https |
 | CSRF | toda escrita exige o cabeçalho `X-GTI: 1` (outro site não consegue enviar) |
 | Força bruta | 8 erros por usuário e 20 por IP em 15 min → espera; no máximo 5 contas novas por IP por hora |
-| Cadastro aberto | teto de contas (`CONTAS_MAX`, 500), 50 painéis por usuário, 512 KB por configuração, mídia por usuário (`CONTAS_MIDIA_MB`, 500) e total do servidor (`CONTAS_MIDIA_TOTAL_MB`, 2048) |
+| Cadastro | `CONTAS_CADASTRO=fechado`: contas só pelo administrador. Aberto: teto de contas (`CONTAS_MAX`, 500), 50 painéis por usuário, 512 KB por configuração, mídia por usuário (`CONTAS_MIDIA_MB`, 500) e total do servidor (`CONTAS_MIDIA_TOTAL_MB`, 2048) |
 | Isolamento | cada usuário só vê os próprios painéis e mídias; a configuração é validada no servidor pela mesma função do navegador |
 
 Precisa da pasta de dados gravável (`/dados`, uid 1000): sem ela o botão **Entrar** não aparece (`/api/info` → `"contas": false`).
 
 Atrás de um proxy reverso, deixe o *buffering* desligado para `/api/paineis/` (no nginx, `proxy_buffering off`); o servidor já manda `X-Accel-Buffering: no` e um *keep-alive* a cada 25 s.
 
-API (todas as escritas com `X-GTI: 1`): `POST /api/conta/registrar|entrar|sair|senha`, `GET /api/conta`, `GET|POST /api/paineis`, `GET|PUT|DELETE /api/paineis/<id>`, `GET /api/paineis/<id>/eventos` (SSE) e `/versoes`, `GET /api/midia`, `GET|PUT|DELETE /api/midia/<nome>`.
+API (todas as escritas com `X-GTI: 1`): `POST /api/conta/registrar|entrar|sair|senha`, `GET /api/conta`, administração `GET|POST /api/admin/usuarios` e `PUT|DELETE /api/admin/usuarios/<login>` (`{podeProxy}` ou `{novaSenha: true}`), `GET|POST /api/paineis`, `GET|PUT|DELETE /api/paineis/<id>`, `GET /api/paineis/<id>/eventos` (SSE) e `/versoes`, `GET /api/midia`, `GET|PUT|DELETE /api/midia/<nome>`.
 
 ## Sites que aparecem em branco
 

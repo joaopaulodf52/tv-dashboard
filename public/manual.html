@@ -158,7 +158,7 @@ th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);verti
   <p>O painel funciona sem login. Se você quiser usar a mesma configuração em outra TV ou outro navegador, crie uma conta e guarde nela os seus painéis. Cada painel tem um nome (ex.: <i>TV Sala NOC</i>, <i>TV Recepção</i>) e guarda layout, enquadramento e os itens de cada área.</p>
   <h3>Guardar no computador</h3>
   <ol>
-    <li>Clique em <b>Entrar</b>, no topo. Na janela, use a aba <b>Criar conta</b> (usuário de 3 a 32 letras minúsculas, números, ponto, hífen ou _; senha com pelo menos 8 caracteres). Quem já tem conta usa a aba <b>Entrar</b>.</li>
+    <li>Clique em <b>Entrar</b>, no topo. Na janela, use a aba <b>Criar conta</b> (usuário de 3 a 32 letras minúsculas, números, ponto, hífen ou _; senha com pelo menos 8 caracteres). Quem já tem conta usa a aba <b>Entrar</b>. Se não houver a aba <b>Criar conta</b>, o cadastro é feito pelo administrador: ele passa o usuário e uma senha temporária, que você troca em <b>Alterar senha</b> ao entrar.</li>
     <li>Monte a configuração normalmente.</li>
     <li>Na janela da conta, dê um nome ao painel e clique em <b>Guardar a configuração atual</b>.</li>
   </ol>
@@ -184,7 +184,11 @@ th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);verti
     <li>Se duas telas salvarem ao mesmo tempo, vale a última. O servidor guarda as 20 últimas versões de cada painel.</li>
     <li>Imagens e vídeos enviados <b>conectado</b> ficam na conta e aparecem em todas as TVs (veja <a href="#midia">Imagens e vídeos</a>).</li>
     <li>Se o botão <b>Entrar</b> não aparece, as contas não estão ligadas neste servidor: fale com o administrador.</li>
+    <li><b>Esqueceu a senha?</b> Peça ao administrador uma senha nova (temporária). As TVs da conta são desconectadas e precisam entrar de novo.</li>
+    <li>Se o servidor estiver fora do ar quando a TV ligar, ela mostra o último painel e volta a se conectar sozinha quando o servidor voltar.</li>
   </ul>
+  <h3>Administração (administradores)</h3>
+  <p>Em <b>Sua conta → Administração</b>: <b>Criar conta</b> (gera uma senha temporária para repassar), <b>Nova senha</b> para quem esqueceu, 🗑 apagar a conta (painéis, mídia e proxies; dois cliques) e marcar quem <b>pode criar proxies</b>. A senha temporária aparece uma única vez.</p>
 
   <h2 id="proxies">Proxies de dashboards (contas autorizadas)</h2>
   <p>Alguns sistemas não aparecem dentro do painel (área em branco) ou pedem login a cada troca. Um <b>proxy</b> resolve: a TV abre o sistema por um endereço do próprio servidor do painel, que libera a página na área e, no Grafana, entra com um token de leitura, sem login na TV.</p>

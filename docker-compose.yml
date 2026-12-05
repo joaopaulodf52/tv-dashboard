@@ -1,7 +1,7 @@
 services:
   gti-uit:
-    image: ghcr.io/joaopaulodf52/tv-dashboard:latest   # publicada pelo GitHub Actions a cada push na main
-    build: .                                            # sem acesso ao registry: "docker compose up -d --build" constroi aqui
+    image: gti-uit:local   # "docker compose up -d --build" constroi aqui (ou "docker load" de uma imagem gerada noutra maquina)
+    build: .
     container_name: gti-uit
     restart: unless-stopped
     ports:
@@ -17,3 +17,10 @@ services:
       - ./dados:/dados   # contas (paineis com versoes e midia); sobrevive a atualizacao. Dono uid 1000
       # - ./certs/ca.pem:/certs/ca.pem:ro   # CA extra para o https do destino (ex.: cadeia ICP-Brasil/interna)
     mem_limit: 128m
+    # so a pasta de dados e gravavel; sem privilegios extras
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
