@@ -269,6 +269,26 @@ const U = require("./public/util.js");
   const anon = conta();
   const pegaCookie = r => (r.headers.get("set-cookie") || "").split(";")[0];
   assert.strictEqual((await anon("/api/conta")).status, 401);
+  // administrador inicial: criado sozinho, senha temporaria so no arquivo (modo 600), cadastro fechado ate ele abrir
+  const ARQ_ADM = path.join(DADOS, "contas", "admin-inicial.txt");
+  for (let k = 0; k < 30 && !fs.existsSync(ARQ_ADM); k++) await new Promise(r => setTimeout(r, 100));
+  assert.strictEqual(fs.statSync(ARQ_ADM).mode & 0o777, 0o600);
+  const senhaIni = /senha temporaria: (\S+)/.exec(fs.readFileSync(ARQ_ADM, "utf8"))[1];
+  assert.ok(/usuario: admin\n/.test(fs.readFileSync(ARQ_ADM, "utf8")) && senhaIni.length >= 24);
+  assert.strictEqual(info.cadastro, false);
+  assert.strictEqual((await anon("/api/conta/registrar", {method: "POST", body: JSON.stringify({login: "noc.sede", senha: "senha-forte-1"})})).status, 403);
+  const admCk = pegaCookie(await anon("/api/conta/entrar", {method: "POST", body: JSON.stringify({login: "admin", senha: senhaIni})})), adm = conta(admCk);
+  const meAdm = await (await adm("/api/conta")).json(); assert.ok(meAdm.admin && meAdm.senhaTemporaria);
+  const bloq = await adm("/api/admin/config"); assert.strictEqual(bloq.status, 403); assert.strictEqual((await bloq.json()).trocarSenha, true);   // troca obrigatoria
+  assert.strictEqual((await adm("/api/paineis")).status, 403);
+  assert.strictEqual((await adm("/api/conta/senha", {method: "POST", body: JSON.stringify({atual: senhaIni, nova: "senha-admin-1"})})).status, 200);
+  assert.ok(!fs.existsSync(ARQ_ADM));                                                          // arquivo apagado depois da troca
+  assert.strictEqual((await (await adm("/api/admin/config")).json()).cadastro, false);
+  const anonCfg = await anon("/api/admin/config", {method: "PUT", body: '{"cadastro":true}'}); assert.strictEqual(anonCfg.status, 401);
+  assert.strictEqual((await adm("/api/admin/config", {method: "PUT", body: '{"cadastro":"sim"}'})).status, 400);
+  assert.strictEqual((await (await adm("/api/admin/config", {method: "PUT", body: '{"cadastro":true}'})).json()).cadastro, true);
+  assert.strictEqual((await (await fetch(url("/api/info"))).json()).cadastro, true);
+  assert.strictEqual((await anon("/api/conta/registrar", {method: "POST", body: JSON.stringify({login: "admin.ti", senha: "senha-admin-1"})})).status, 403);   // login de CONTAS_ADMIN e reservado
   assert.strictEqual((await anon("/api/conta/registrar", {method: "POST", body: JSON.stringify({login: "AB", senha: "12345678"})})).status, 400);       // login curto
   assert.strictEqual((await anon("/api/conta/registrar", {method: "POST", body: JSON.stringify({login: "noc.sede", senha: "curta"})})).status, 400);     // senha curta
   assert.strictEqual((await fetch(url("/api/conta/registrar"), {method: "POST", body: JSON.stringify({login: "noc.sede", senha: "senha-forte-1"})})).status, 403);  // sem X-GTI (CSRF)
@@ -341,7 +361,6 @@ const U = require("./public/util.js");
   // ---------- proxies de usuario: so contas autorizadas pelo administrador, destinos da lista, acesso pela chave ----------
   const info2 = await (await fetch(url("/api/info"))).json();
   assert.strictEqual(info2.proxyUsuarios, `http://{nome}.tv.teste:${HPORTA}`);
-  const adm = conta(pegaCookie(await anon("/api/conta/registrar", {method: "POST", body: JSON.stringify({login: "admin.ti", senha: "senha-admin-1"})})));
   const op = conta(pegaCookie(await anon("/api/conta/registrar", {method: "POST", body: JSON.stringify({login: "operador", senha: "senha-oper-1"})})));
   const novoPx = (c, b) => c("/api/conta/proxies", {method: "POST", body: JSON.stringify(b)});
   const pxBase = {nome: "noc-op", destino: `http://${IPL}:${GRAF}`, tipo: "grafana", token: "glsa_usuario", dashboards: "noc9"};
@@ -350,7 +369,7 @@ const U = require("./public/util.js");
   assert.strictEqual((await novoPx(op, pxBase)).status, 403);                                // sem autorizacao
   assert.strictEqual((await op("/api/admin/usuarios")).status, 403);                           // so administrador
   const lu = (await (await adm("/api/admin/usuarios")).json()).usuarios;
-  assert.deepStrictEqual(lu.filter(u => ["admin.ti", "operador"].includes(u.login)).map(u => [u.login, u.admin, u.podeProxy]), [["admin.ti", true, true], ["operador", false, false]]);
+  assert.deepStrictEqual(lu.filter(u => ["admin", "operador"].includes(u.login)).map(u => [u.login, u.admin, u.podeProxy]), [["admin", true, true], ["operador", false, false]]);
   assert.strictEqual((await adm("/api/admin/usuarios/operador", {method: "PUT", body: JSON.stringify({podeProxy: true})})).status, 200);
   // destinos fora da lista do administrador (inclusive loopback e metadados de nuvem) sao recusados
   for (const d of [`http://127.0.0.1:${GRAF}`, "http://169.254.169.254", "http://10.99.0.1:3000", "ftp://x", `http://u:p@${IPL}`])
@@ -420,6 +439,8 @@ const U = require("./public/util.js");
   assert.strictEqual(cr.status, 201); const tmp1 = (await cr.json()).senha; assert.ok(tmp1.length >= 12);
   const hallCk = pegaCookie(await anon("/api/conta/entrar", {method: "POST", body: JSON.stringify({login: "tv.hall", senha: tmp1})})), hall = conta(hallCk);
   assert.strictEqual((await (await hall("/api/conta")).json()).senhaTemporaria, true);
+  assert.strictEqual((await hall("/api/paineis", {method: "POST", body: JSON.stringify({nome: "X", cfg: {}})})).status, 403);   // so depois de trocar
+  assert.strictEqual((await hall("/api/conta/senha", {method: "POST", body: JSON.stringify({atual: tmp1, nova: "senha-do-hall-0"})})).status, 200);
   const ph = await (await hall("/api/paineis", {method: "POST", body: JSON.stringify({nome: "Hall", cfg: {layout: 1}})})).json();
   const abH = new AbortController(), lh = (await fetch(url(`/api/paineis/${ph.id}/eventos`), {headers: {Cookie: hallCk}, signal: abH.signal})).body.getReader();
   await lh.read();
@@ -432,7 +453,7 @@ const U = require("./public/util.js");
   assert.strictEqual((await hall2("/api/conta/senha", {method: "POST", body: JSON.stringify({atual: ns.senha, nova: "senha-do-hall-1"})})).status, 200);
   assert.strictEqual((await (await hall2("/api/conta")).json()).senhaTemporaria, false);
   // apagar conta: administrador nao; os dados somem; recriar o login nao devolve a sessao antiga
-  assert.strictEqual((await adm("/api/admin/usuarios/admin.ti", {method: "DELETE"})).status, 400);
+  assert.strictEqual((await adm("/api/admin/usuarios/admin", {method: "DELETE"})).status, 400);
   const pastas = () => fs.readdirSync(path.join(DADOS, "contas")).filter(d => fs.statSync(path.join(DADOS, "contas", d)).isDirectory()).length;
   const antesDel = pastas();
   assert.strictEqual((await adm("/api/admin/usuarios/tv.hall", {method: "DELETE"})).status, 200);
@@ -440,15 +461,53 @@ const U = require("./public/util.js");
   await adm("/api/admin/usuarios", {method: "POST", body: JSON.stringify({login: "tv.hall"})});
   assert.strictEqual((await hall2("/api/conta")).status, 401);
 
+  // ---------- pentest: o que foi achado e corrigido ----------
+  // poluicao de prototipo: /api/paineis/__proto__ mudava o Object.prototype do processo (renomeava paineis de todos)
+  const pPol = await (await dc("/api/paineis", {method: "POST", body: JSON.stringify({nome: "Original", cfg: {}})})).json();
+  for (const pid of ["__proto__", "constructor", "prototype"]) assert.strictEqual((await dc(`/api/paineis/${pid}`, {method: "PUT", body: '{"nome":"POLUIDO"}'})).status, 404, pid);
+  assert.strictEqual((await (await dc(`/api/paineis/${pPol.id}`, {method: "PUT", body: '{"cfg":{"layout":2}}'})).json()).nome, "Original");
+  assert.strictEqual(({}).nome, undefined);
+  assert.strictEqual((await adm("/api/admin/usuarios/constructor", {method: "DELETE"})).status, 404);
+  assert.strictEqual((await anon("/api/conta/entrar", {method: "POST", body: '{"login":"constructor","senha":"12345678"}'})).status, 401);
+  // limite de tentativas: 30 pedidos simultaneos passavam todos pela conferencia antes do 1o scrypt terminar
+  const raj = await Promise.all(Array.from({length: 30}, (_, k) => anon("/api/conta/entrar", {method: "POST", headers: {"X-Forwarded-For": "10.7.7." + k}, body: JSON.stringify({login: "duplo", senha: "chute-" + k})}).then(r => r.status)));
+  assert.strictEqual(raj.filter(x => x === 401).length, 8); assert.strictEqual(raj.filter(x => x === 429).length, 22);
+  // usuario fora do formato (ex.: 4 KB) responde 401 na hora, sem scrypt e sem virar chave no mapa de tentativas
+  assert.strictEqual((await anon("/api/conta/entrar", {method: "POST", body: JSON.stringify({login: "a".repeat(4000), senha: "x"})})).status, 401);
+  // senha igual ao usuario
+  assert.strictEqual((await dc("/api/conta/senha", {method: "POST", body: JSON.stringify({atual: "x", nova: "duplo"})})).status, 400);
+  // corpo enviado devagar: fecha em 30 s (antes segurava a conexao ate 30 min)
+  const lento = await new Promise(ok => { const t0 = Date.now(), so = net.connect(PORT, "127.0.0.1", () => {
+    so.write("POST /api/conta/entrar HTTP/1.1\r\nHost: x\r\nX-GTI: 1\r\nContent-Length: 100\r\n\r\n{"); }); so.on("close", () => ok(Date.now() - t0)); so.on("error", () => {}); });
+  assert.ok(lento >= 29e3 && lento < 40e3, String(lento));
+  // cabecalhos: CSP com o hash dos scripts inline (texto injetado nao roda), X-Frame-Options, HSTS em https
+  const hp = await fetch(url("/"), {headers: {"X-Forwarded-Proto": "https"}}), cspP = hp.headers.get("content-security-policy");
+  assert.match(cspP, /script-src 'self' 'sha256-[\w+/=]+' 'sha256-[\w+/=]+';/); assert.ok(!/unsafe-inline[^;]*;/.test(cspP.split("script-src")[1].split(";")[0]));
+  assert.strictEqual(hp.headers.get("x-frame-options"), "SAMEORIGIN"); assert.strictEqual(hp.headers.get("strict-transport-security"), "max-age=31536000");
+  assert.strictEqual((await fetch(url("/"))).headers.get("strict-transport-security"), null);
+  // arquivos das contas so para o dono (hash das senhas, sessoes, tokens do Grafana)
+  const C = path.join(DADOS, "contas");
+  assert.strictEqual(fs.statSync(C).mode & 0o777, 0o700);
+  for (const f of ["usuarios.json", "sessoes.json", "config.json"]) assert.strictEqual(fs.statSync(path.join(C, f)).mode & 0o777, 0o600, f);
+  // X-Forwarded-For: lixo nao vira IP; gateway da rede (docker-proxy da porta publicada) nao e confiavel
+  const PXP = require("./proxy"), cf = PXP.confiarPadrao();
+  assert.strictEqual(PXP.ipCliente({socket: {remoteAddress: "127.0.0.1"}, headers: {"x-forwarded-for": "x".repeat(99)}}, cf), "127.0.0.1");
+  if (cf.exceto.length) assert.strictEqual(PXP.ipCliente({socket: {remoteAddress: cf.exceto[0]}, headers: {"x-forwarded-for": "203.0.113.9"}}, cf), cf.exceto[0]);
+  assert.strictEqual(PXP.ipCliente({socket: {remoteAddress: "10.20.0.50"}, headers: {"x-forwarded-for": "203.0.113.9"}}, cf), "10.20.0.50");
+  // SSE: no maximo 60 telas por conta (1500 conexoes de uma conta somavam ~30 MB)
+  const abS = new AbortController(), sse = await Promise.all(Array.from({length: 62}, () => fetch(url(`/api/paineis/${pPol.id}/eventos`), {headers: {Cookie: dcCk}, signal: abS.signal}).then(r => r.status)));
+  assert.strictEqual(sse.filter(x => x === 200).length, 60); assert.strictEqual(sse.filter(x => x === 429).length, 2); abS.abort();
+
   // ---------- dados das contas em disco: paineis e sessoes sobrevivem ao reinicio do servidor ----------
   const rec = conta(outro);
   const pr = await (await rec("/api/paineis", {method: "POST", body: JSON.stringify({nome: "Recepção", cfg: {layout: 1, quadrants: [{links: [{title: "Boas-vindas", url: "midia/codevasf-logo.svg", duration: 20}]}]}})})).json();
+  await adm("/api/admin/config", {method: "PUT", body: '{"cadastro":false}'});
   srv.kill(); await new Promise(r => srv.once("exit", r));
-  srv = spawn(process.execPath, [path.join(__dirname, "server.js")], {env: {...ENV, CONTAS_CADASTRO: "fechado"}, stdio: "inherit"}); await esperar();
-  // cadastro fechado: so o administrador cria contas (os logins de CONTAS_ADMIN ainda podem se cadastrar)
+  srv = spawn(process.execPath, [path.join(__dirname, "server.js")], {env: {...ENV, CONTAS_CADASTRO: "aberto"}, stdio: "inherit"}); await esperar();
+  // a escolha do administrador fica guardada (vale mais que CONTAS_CADASTRO) e nao se cria outro administrador inicial
   assert.strictEqual((await (await fetch(url("/api/info"))).json()).cadastro, false);
   assert.strictEqual((await reg2("visitante", "senha-visita-1", "10.9.8.1")).status, 403);
-  assert.strictEqual((await reg2("admin.ti", "senha-admin-1", "10.9.8.2")).status, 409);   // passou do fechado: ja existe
+  assert.ok(!fs.existsSync(ARQ_ADM));
   const volta = await (await rec(`/api/paineis/${pr.id}`)).json();         // mesma sessao (cookie) depois do reinicio
   assert.strictEqual(volta.nome, "Recepção"); assert.strictEqual(volta.cfg.quadrants[0].links[0].title, "Boas-vindas");
   assert.strictEqual((await pedir(H, "/api/dashboards/uid/noc9", comChave2)).status, 200);          // proxy de usuario volta sozinho

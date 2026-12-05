@@ -25,7 +25,8 @@
 //   PROXY_N_SEM_LOGO       1                     esconde o "Powered by Grafana" do kiosk (CSS injetado na pagina)
 //   PROXY_PORTA            3100                  porta compartilhada dos sites com HOST
 //   PROXY_PERMITIR         10.0.0.0/8,...        quem pode usar (padrao: redes privadas). IP real do cliente,
-//   PROXY_CONFIAR          10.0.0.0/8,...        lido do X-Forwarded-For enviado pelos proxies reversos confiaveis
+//   PROXY_CONFIAR          172.18.0.2/32         lido do X-Forwarded-For so destes proxies reversos (padrao: a maquina e as
+//                                               redes do proprio container, onde fica o NPM)
 //   PROXY_CA               /certs/ca.pem         CA extra para o https do destino (interna, ICP-Brasil)
 //   PROXY_INSEGURO         1                     NAO confere o certificado do destino (so para teste)
 //   PROXY_CACHE_MB         32                    cache em memoria dos arquivos estaticos (/public/...)
@@ -47,8 +48,21 @@ const net = require("net");
 const tls = require("tls");
 const dns = require("dns");
 const crypto = require("crypto");
+const os = require("os");
 
 const REDES_PRIVADAS = "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1/128,fc00::/7,fe80::/10";
+// Quem pode dizer o IP do cliente (X-Forwarded-For), por padrao: so a propria maquina e as redes do container (o proxy
+// reverso na mesma rede Docker, ex. NPM). Antes eram todas as redes privadas: um PC da rede local mandava
+// "X-Forwarded-For: <qualquer coisa>" e ganhava limites de tentativa novos a cada pedido (senha testada sem limite por IP).
+// O gateway de cada rede (x.x.x.1) fica de fora: e o host repassando conexoes de fora (docker-proxy da porta publicada),
+// e o cabecalho que chega por ele foi escrito pelo cliente.
+function confiarPadrao() {
+  const ifs = Object.values(os.networkInterfaces()).flat().filter(a => a && !a.internal && a.cidr && a.family === "IPv4");
+  const lista = ["127.0.0.0/8", "::1/128", ...ifs.map(a => a.cidr)].map(cidr);
+  lista.exceto = ifs.map(a => { const b = ipBytes(a.address), m = parseInt(a.cidr.split("/")[1], 10);
+    const rede = b.map((x, i) => x & (0xff << Math.max(0, 8 - Math.max(0, m - i * 8))) & 255); rede[3] += 1; return rede.join("."); });
+  return lista;
+}
 
 function lerConfig(env = process.env) {
   const sites = [];
@@ -82,7 +96,7 @@ function lerConfig(env = process.env) {
                 semLogo: tipo === "grafana" && env[`PROXY_${n}_SEM_LOGO`] !== "0"});
   }
   const lista = txt => txt.split(",").map(s => s.trim()).filter(Boolean).map(cidr);
-  return {sites, redes: lista(env.PROXY_PERMITIR || REDES_PRIVADAS), confiar: lista(env.PROXY_CONFIAR || REDES_PRIVADAS),
+  return {sites, redes: lista(env.PROXY_PERMITIR || REDES_PRIVADAS), confiar: env.PROXY_CONFIAR ? lista(env.PROXY_CONFIAR) : confiarPadrao(),
           ca: env.PROXY_CA ? fs.readFileSync(env.PROXY_CA) : undefined, inseguro: env.PROXY_INSEGURO === "1",
           portaComum: parseInt(env.PROXY_PORTA || "3100", 10), cacheMb: Math.max(0, parseInt(env.PROXY_CACHE_MB || "32", 10) || 0),
           usuarios: lerUsuarios(env)};
@@ -167,7 +181,7 @@ function ipBytes(ip) {
 const semPrefixo = ip => String(ip || "").trim().replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/, "");
 function permitido(ip, redes) {
   ip = semPrefixo(ip);
-  if (!net.isIP(ip)) return false;
+  if (!net.isIP(ip) || (redes.exceto && redes.exceto.includes(ip))) return false;
   const b = ipBytes(ip), v6 = net.isIPv6(ip);
   return redes.some(r => {
     if (r.v6 !== v6) return false;
@@ -183,7 +197,11 @@ function permitido(ip, redes) {
 function ipCliente(req, confiar) {
   let ip = semPrefixo(req.socket.remoteAddress);
   const cadeia = String(req.headers["x-forwarded-for"] || "").split(",").map(semPrefixo).filter(Boolean);
-  while (permitido(ip, confiar) && cadeia.length) ip = cadeia.pop();
+  while (permitido(ip, confiar) && cadeia.length) {
+    const prox = cadeia.pop();
+    if (!net.isIP(prox)) break;   // lixo no cabecalho: fica o ultimo IP valido (nao vira chave de tamanho qualquer)
+    ip = prox;
+  }
   return ip;
 }
 
@@ -514,4 +532,4 @@ function estados(cfg, servidores) {
           cache: servidores && servidores.cache ? {itens: servidores.cache.itens, bytes: servidores.cache.tamanho} : null};
 }
 
-module.exports = {lerConfig, iniciar, publicos, estados, permitido, cidr, cookie, ipCliente, liberadoGrafana, destinoPermitido, lerUsuarios};
+module.exports = {confiarPadrao, lerConfig, iniciar, publicos, estados, permitido, cidr, cookie, ipCliente, liberadoGrafana, destinoPermitido, lerUsuarios};

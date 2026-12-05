@@ -188,7 +188,8 @@ th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);verti
     <li>Se o servidor estiver fora do ar quando a TV ligar, ela mostra o último painel e volta a se conectar sozinha quando o servidor voltar.</li>
   </ul>
   <h3>Administração (administradores)</h3>
-  <p>Em <b>Sua conta → Administração</b>: <b>Criar conta</b> (gera uma senha temporária para repassar), <b>Nova senha</b> para quem esqueceu, 🗑 apagar a conta (painéis, mídia e proxies; dois cliques) e marcar quem <b>pode criar proxies</b>. A senha temporária aparece uma única vez.</p>
+  <p>O primeiro administrador é criado pelo próprio servidor: usuário <code>admin</code>, com uma senha temporária que fica no arquivo <code>dados/contas/admin-inicial.txt</code> do servidor. No primeiro acesso o painel pede a troca da senha. Quem entra com senha temporária só consegue trocar a senha até fazer isso.</p>
+  <p>Em <b>Sua conta → Administração</b>: a chave <b>Permitir que novas pessoas criem conta</b> (desligada, só administradores criam contas), <b>Criar conta</b> (gera uma senha temporária para repassar), <b>Nova senha</b> para quem esqueceu, 🗑 apagar a conta (painéis, mídia e proxies; dois cliques) e marcar quem <b>pode criar proxies</b>. A senha temporária aparece uma única vez.</p>
 
   <h2 id="proxies">Proxies de dashboards (contas autorizadas)</h2>
   <p>Alguns sistemas não aparecem dentro do painel (área em branco) ou pedem login a cada troca. Um <b>proxy</b> resolve: a TV abre o sistema por um endereço do próprio servidor do painel, que libera a página na área e, no Grafana, entra com um token de leitura, sem login na TV.</p>
