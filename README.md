@@ -69,7 +69,7 @@ O udocker não mapeia portas: o servidor escuta direto na porta do `PORT`.
 Manual para quem usa (passo a passo, login nos dashboards, problemas comuns): `/manual.html`, também no botão **Manual** do topo.
 
 1. **Configuração:**
-   - escolha o layout: 1 área, 2 lado a lado, 1 grande + 2 empilhadas, ou 2×2;
+   - escolha o layout: na horizontal, 1 área, 2 lado a lado, 1 grande + 2 empilhadas ou 2×2; na vertical (TV ou monitor em pé), 1, 2 ou 3 áreas uma sobre a outra;
    - em cada área, adicione links com nome (opcional), URL e tempo na tela (mínimo 5 s; aceita `30s`, `5m`, `1h30m` ou `1:30`), e reordene com ↑ ↓;
    - **Salvar** grava neste navegador;
    - **Iniciar exibição** grava e abre o modo kiosk.
@@ -83,6 +83,8 @@ Numa área pequena, um dashboard responsivo se reorganiza, aperta e corta. Para 
 |---|---|
 | **Tela da TV** (padrão) | a tela virtual tem o tamanho da própria TV ou janela. Numa grade 2×2, cada dashboard aparece exatamente como em tela cheia, em 50% |
 | **HD / Full HD / QHD / 4K** | força 1280×720, 1920×1080, 2560×1440 ou 3840×2160. Com 4K o dashboard mostra mais conteúdo, com letra menor. Use Full HD para os dashboards ficarem iguais em TVs diferentes |
+| **Full HD em pé / 4K em pé** | 1080×1920 ou 2160×3840; só nos layouts verticais |
+| **Vertical, 2 ou 3 áreas, Tela da TV** | a tela virtual é a própria área (mais larga que alta), sem faixas; com Full HD, o dashboard aparece como numa TV deitada, reduzido |
 | **Conter** | mantém a proporção, sem cortar. Pode sobrar uma faixa preta (ex.: área alta do layout de 3) |
 | **Esticar** | preenche a área toda, com uma pequena distorção quando a proporção é diferente |
 
