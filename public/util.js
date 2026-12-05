@@ -88,7 +88,7 @@
 
   // Configuracao: aceita so o formato esperado; o que vier a mais e descartado, o que faltar volta ao padrao.
   // Vale para o que esta guardado no navegador e para o que vem do servidor (painel da conta).
-  const RESOLUCOES = ["auto", "1280x720", "1920x1080", "2560x1440", "3840x2160"];
+  const RESOLUCOES = ["auto", "1280x720", "1920x1080", "2560x1440", "3840x2160", "1080x1920", "2160x3840"];   // os dois ultimos: TV em pe
   const padrao = () => ({layout: 4, mode: "settings", tela: {resolucao: "auto", ajuste: "conter"}, quadrants: [0, 1, 2, 3].map(() => ({links: []}))});
   function normalizar(c) {
     if (!c || typeof c !== "object" || Array.isArray(c)) throw new Error("a configuracao precisa ser um objeto");
@@ -97,8 +97,12 @@
     const t = c.tela && typeof c.tela === "object" ? c.tela : {};
     const tela = {resolucao: RESOLUCOES.includes(String(t.resolucao)) ? String(t.resolucao) : "auto",
                   ajuste: t.ajuste === "esticar" ? "esticar" : "conter"};
-    // divisorias arrastadas na exibicao: fracao da largura (divX) e da altura (divY); sem valor = padrao do layout
-    for (const k of ["divX", "divY"]) { const v = Number(t[k]); if (v >= 0.1 && v <= 0.9) tela[k] = Math.round(v * 1000) / 1000; }
+    // vertical: TV ou monitor em pe, areas uma sobre a outra (1, 2 ou 3)
+    if (t.vertical === true && layout <= 3) tela.vertical = true;
+    // divisorias arrastadas na exibicao: fracao da largura (divX) e da altura (divY; divY2 = 2a divisoria das 3 empilhadas)
+    for (const k of ["divX", "divY", "divY2"]) { const v = Number(t[k]); if (v >= 0.1 && v <= 0.9) tela[k] = Math.round(v * 1000) / 1000; }
+    if (!(tela.vertical && layout === 3)) delete tela.divY2;
+    else if (tela.divY2 !== undefined && tela.divY2 - (tela.divY ?? 1 / 3) < 0.095) delete tela.divY2;   // 0.095: arredondamento de 0.1
     const qs = Array.isArray(c.quadrants) ? c.quadrants : [];
     const quadrants = [0, 1, 2, 3].map(i => ({
       links: (Array.isArray(qs[i] && qs[i].links) ? qs[i].links : []).slice(0, 100).map(l => ({

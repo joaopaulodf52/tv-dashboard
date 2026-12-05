@@ -56,6 +56,14 @@ const U = require("./public/util.js");
   const salvo = U.normalizar({layout: 2, mode: "display", extra: 1, tela: {resolucao: "3840x2160", ajuste: "esticar", lixo: 1},
     quadrants: [{links: [{title: "Zabbix", url: " http://10.0.0.1/ ", duration: 2}, {url: "http://10.0.0.2/", duration: "30"}]}]});
   assert.strictEqual(salvo.mode, "display"); assert.strictEqual(salvo.layout, 2);
+  // vertical (TV em pe): 1 a 3 areas empilhadas; 4 areas nao tem versao vertical; divY2 so nas 3 empilhadas e abaixo de divY
+  const v3 = U.normalizar({layout: 3, tela: {vertical: true, resolucao: "1080x1920", divY: .3, divY2: .7}});
+  assert.deepStrictEqual(v3.tela, {resolucao: "1080x1920", ajuste: "conter", vertical: true, divY: .3, divY2: .7});
+  assert.strictEqual(U.normalizar({layout: 4, tela: {vertical: true}}).tela.vertical, undefined);
+  assert.strictEqual(U.normalizar({layout: 2, tela: {vertical: true, divY2: .7}}).tela.divY2, undefined);
+  assert.strictEqual(U.normalizar({layout: 3, tela: {vertical: true, divY: .6, divY2: .65}}).tela.divY2, undefined);   // cruzaria a 1a
+  assert.strictEqual(U.normalizar({layout: 3, tela: {vertical: true, divY2: 0.433}}).tela.divY2, 0.433);   // arrasto no limite (1/3 + 0,1) fica
+  assert.strictEqual(U.normalizar({layout: 2, tela: {vertical: "sim"}}).tela.vertical, undefined);
   assert.strictEqual(salvo.extra, undefined);                    // campo desconhecido descartado
   assert.deepStrictEqual(salvo.tela, {resolucao: "3840x2160", ajuste: "esticar"});
   assert.strictEqual(U.normalizar({tela: {resolucao: "999x1", ajuste: "x"}}).tela.resolucao, "auto");
