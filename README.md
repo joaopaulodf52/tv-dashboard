@@ -9,7 +9,6 @@ Tela de NOC para TVs e monitores da Codevasf. A tela é dividida em até 4 área
 - **Retomada automática:** se a última tela foi a de exibição, ao reabrir naquele navegador os links já estão rodando.
 - **Feito para ficar ligado:** veja [Confiabilidade na TV](#confiabilidade-na-tv) (atualização sozinha a cada deploy, tela sempre acesa, recuperação de queda de rede, abre mesmo com o servidor fora).
 - **Mídia fixa:** o logo da Codevasf já vem na biblioteca de mídia, em todo navegador, e não pode ser apagado.
-- **Stack completa (`deploy/`):** painel + Grafana com o dashboard "Monitor B3" (ações e FIIs) + coletor de cotações. Veja [`deploy/README.md`](deploy/README.md).
 - **Limpar os dados do navegador** (ou janela anônima) apaga a configuração local: para não perder, guarde-a num painel da sua conta.
 
 ## Subir em outro local
