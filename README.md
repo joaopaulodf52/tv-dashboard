@@ -70,7 +70,7 @@ Manual para quem usa (passo a passo, login nos dashboards, problemas comuns): `/
 
 1. **Configuração:**
    - escolha o layout: na horizontal, 1 área, 2 lado a lado, 1 grande + 2 empilhadas ou 2×2; na vertical (TV ou monitor em pé), 1, 2 ou 3 áreas uma sobre a outra;
-   - em cada área, adicione links com nome (opcional), URL e tempo na tela (mínimo 5 s; aceita `30s`, `5m`, `1h30m` ou `1:30`), e reordene com ↑ ↓;
+   - em cada área, adicione links com nome (opcional), URL e tempo na tela (mínimo 5 s; aceita `30s`, `5m`, `1h30m` ou `1:30`), e reordene com ↑ ↓ ou arrastando pela alça ⋮⋮ (também leva o item a outra área; a alça do cabeçalho troca o conteúdo de duas áreas; o arrasto salva sozinho);
    - **Salvar** grava neste navegador;
    - **Iniciar exibição** grava e abre o modo kiosk.
 2. **Exibição:** mova o mouse para ver, em cada área, o nome, a URL e o progresso até a troca, além dos botões de tela cheia (tecla **F**) e de configuração (tecla **Esc**). Com o mouse parado, tudo some e o cursor também.
@@ -212,7 +212,7 @@ As rotas das contas estão em [Contas](#contas-painéis-guardados-no-servidor-op
 
 O painel continua aberto: sem entrar, tudo fica só no navegador, como antes. Quem quiser clica em **Entrar** (ou **Criar conta** na mesma janela) e passa a guardar no servidor:
 
-- **Vários painéis com nome** ("TV Sala NOC", "TV Recepção"). Em qualquer TV: **Entrar → Abrir** o painel. Com um painel aberto, cada **Salvar** vai para o servidor e chega na hora às outras TVs que usam o mesmo painel (inclusive às que estão exibindo). As últimas 20 versões ficam guardadas.
+- **Vários painéis com nome** ("TV Sala NOC", "TV Recepção"). Em qualquer TV: **Entrar → Abrir** o painel. Com um painel aberto, cada **Salvar** vai para o servidor e chega na hora às outras TVs que usam o mesmo painel (inclusive às que estão exibindo). Além do aviso instantâneo (SSE), cada TV confere a versão do painel a cada minuto e aplica se mudou: cobre conexão cortada por proxy ou firewall, sem desfazer edição local ainda não salva. As últimas 20 versões ficam guardadas.
 - **Imagens e vídeos da conta**: conectado, o que é enviado em **Mídia** vai para o servidor e aparece em qualquer TV em que a pessoa entrar (vídeo com avanço por faixa, `Range`).
 - **A TV fica conectada** por 180 dias; **Sair** encerra a sessão, e **Alterar senha** desconecta as outras TVs da conta.
 
