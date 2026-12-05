@@ -108,36 +108,12 @@ const U = require("./public/util.js");
   assert.ok(Math.abs(est.sx * 1920 - 800) < 1e-9 && Math.abs(est.sy * 1080 - 1000) < 1e-9);
 
 
-  // YAML: ida e volta exata + arquivo escrito a mao
-  const cfgY = {layout: 3, mode: "display", tela: {resolucao: "1920x1080", ajuste: "conter"}, quadrants: [
-    {links: [{title: 'Zab: "bix" #1', url: "http://10.0.0.1:8080/z?a=1#x", duration: 30}, {title: "it's", url: "midia/1-logo.png", duration: 15}]},
-    {links: []}, {links: [{title: "", url: "https://youtu.be/dQw4w9WgXcQ", duration: 90}]}, {links: []}]};
-  assert.deepStrictEqual(U.lerYaml(U.paraYaml(cfgY)), cfgY);
-  const mao = U.lerYaml(`# feito a mao
-layout: 2
-tela:
-  resolucao: 3840x2160   # 4K
-  ajuste: esticar
-quadrants:
-- links:
-  - title: Grafana NOC
-    url: http://grafana.local:3000/d/abc?kiosk
-    duration: 60
-  - url: 'https://x.com/a#b'
-    duration: 5
-- links: []
-`);
-  assert.deepStrictEqual(mao, {layout: 2, tela: {resolucao: "3840x2160", ajuste: "esticar"}, quadrants: [
-    {links: [{title: "Grafana NOC", url: "http://grafana.local:3000/d/abc?kiosk", duration: 60}, {url: "https://x.com/a#b", duration: 5}]}, {links: []}]});
-  assert.deepStrictEqual(U.lerConfigTexto('{"layout": 1}'), {layout: 1});      // JSON tambem entra
-  assert.throws(() => U.lerYaml(["layout: 2", "  solto: 1"].join("\n")));  // indentacao sem dono = erro claro
-
-  // /api/info: proxies configurados (sem o token) e se as salas vao para o disco
+  // /api/info: proxies configurados (sem o token) e se as contas estao ligadas
   const info = await (await fetch(url("/api/info"))).json();
   assert.match(info.versao, /^[0-9a-f]{12}$/);   // hash do conteudo: as TVs se recarregam quando muda
   assert.deepStrictEqual(info.proxies[0], {destino: `http://127.0.0.1:${ALVO}`, enderecos: [`http://127.0.0.1:${ALVO}`], porta: PPORTA, host: null, publico: null, tipo: "generico", login: "token", dashboards: []});
   assert.deepStrictEqual(info.proxies[1], {destino: `http://127.0.0.1:${GRAF}`, enderecos: [`http://127.0.0.1:${GRAF}`, "https://grafana.exemplo.gov.br"], porta: null, host: "grafana-tv.teste", publico: null, tipo: "grafana", login: "token", dashboards: ["noc1", "noc2"]});
-  assert.strictEqual(info.salasEmDisco, true);
+  assert.strictEqual(info.salasEmDisco, undefined);
   const vcod = (await (await fetch(url("/health"))).json()).versao;   // versao do codigo (scripts ?v=)
   assert.notStrictEqual(vcod, info.versao);   // a de /api/info tambem leva a config dos proxies: TV recarrega se ela mudar
 
@@ -184,50 +160,6 @@ quadrants:
   assert.ok(!PROX.permitido("8.8.8.8", redes) && !PROX.permitido("172.16.0.1", redes) && !PROX.permitido("lixo", redes));
   assert.strictEqual(PROX.cookie("s=1; Secure; SameSite=None", true), "s=1; Secure; SameSite=None");  // https: fica como veio
 
-  // ---------- sala de sincronizacao: cifra no navegador, servidor so repassa ----------
-  const sala = U.novaSala(), [sid, chave] = sala.split(".");
-  assert.match(sala, U.SALA); assert.notStrictEqual(U.novaSala(), sala);
-  const cfgS = {layout: 2, quadrants: [{links: [{url: "http://zabbix.segredo/"}]}]};
-  const blob = await U.cifrar(chave, cfgS);
-  assert.ok(!blob.includes("zabbix") && blob !== await U.cifrar(chave, cfgS));   // opaco e com IV novo a cada envio
-  assert.deepStrictEqual(await U.decifrar(chave, blob), cfgS);
-  await assert.rejects(U.decifrar(U.novaSala().split(".")[1], blob));            // chave errada nao abre
-  await assert.rejects(U.decifrar(chave, blob.slice(0, -2) + (blob.endsWith("AA") ? "BB" : "AA")));  // adulterado nao abre
-  // painel em http (sem Web Crypto): cripto.js (noble) tem de ser compativel byte a byte com o Web Crypto
-  globalThis.FORCAR_CRIPTO_JS = true;
-  const blobJs = await U.cifrar(chave, cfgS);
-  assert.deepStrictEqual(await U.decifrar(chave, blob), cfgS);                 // JS abre o que o nativo cifrou
-  await assert.rejects(U.decifrar(U.novaSala().split(".")[1], blob));          // e recusa chave errada
-  const pinJs = await U.chavesDoPin("123456");
-  globalThis.FORCAR_CRIPTO_JS = false;
-  assert.deepStrictEqual(await U.decifrar(chave, blobJs), cfgS);               // nativo abre o que o JS cifrou
-  assert.deepStrictEqual(pinJs, await U.chavesDoPin("123456"));                // mesmo PIN -> mesmo convite
-  assert.match(U.novoPin(), /^\d{6}$/);
-  const p1 = await U.chavesDoPin("123456");
-  assert.deepStrictEqual(p1, await U.chavesDoPin("123456")); assert.notStrictEqual(p1.id, (await U.chavesDoPin("123457")).id);
-  assert.match(p1.id, /^[\w-]{22}$/); assert.match(p1.id + "." + p1.chave, U.SALA);
-
-  // SSE: quem esta ouvindo recebe o blob de outro navegador; sala nova manda so o "keep-alive"
-  const ab = new AbortController(), ev = await fetch(url(`/api/sala/${sid}`), {signal: ab.signal});
-  assert.match(ev.headers.get("content-type"), /text\/event-stream/);
-  const leitor = ev.body.getReader(), dec = new TextDecoder();
-  assert.strictEqual(dec.decode((await leitor.read()).value), ": ok\n\n");
-  assert.strictEqual((await fetch(url(`/api/sala/${sid}`), {method: "PUT", body: blob})).status, 200);
-  assert.strictEqual(dec.decode((await leitor.read()).value), `data: ${blob}\n\n`);
-  ab.abort();
-  const ev2 = await fetch(url(`/api/sala/${sid}`)), l2 = ev2.body.getReader();  // quem entra depois recebe o estado atual
-  assert.strictEqual(dec.decode((await l2.read()).value), `data: ${blob}\n\n`); l2.cancel();
-  assert.strictEqual((await fetch(url(`/api/sala/${sid}`), {method: "PUT", body: '{"layout":1}'})).status, 400);  // texto claro recusado
-  assert.strictEqual((await fetch(url(`/api/sala/${sid}`), {method: "PUT", body: "a.b" + "c".repeat(1 << 20)})).status, 413);
-  assert.strictEqual((await fetch(url("/api/sala/curto"))).status, 400);
-  // convite do PIN
-  const convite = await U.cifrar(p1.chave, {sala});
-  assert.strictEqual((await fetch(url(`/api/pin/${p1.id}`), {method: "PUT", body: convite})).status, 200);
-  assert.strictEqual((await U.decifrar(p1.chave, (await (await fetch(url(`/api/pin/${p1.id}`))).json()).blob)).sala, sala);
-  assert.strictEqual((await fetch(url(`/api/pin/${(await U.chavesDoPin("000001")).id}`))).status, 404);
-  assert.match(await (await fetch(url("/tv"))).text(), /GTI-UIT/);  // link da TV abre o painel
-
-  console.log("test ok");
   // ---------- proxy do Grafana por nome (porta compartilhada), token em arquivo, somente leitura ----------
   // fetch ignora o cabecalho Host: pedido "cru" com http.request para escolher o sistema pelo nome
   const pedir = (host, caminho, op = {}) => new Promise((ok, erro) => {
@@ -326,7 +258,7 @@ quadrants:
   assert.deepStrictEqual((await (await tvc("/api/conta")).json()).paineis.map(p => p.nome), ["TV Sala NOC"]);
   // a TV ouve o painel; o PC salva; a TV recebe
   const abT = new AbortController(), evT = await fetch(url(`/api/paineis/${novo.id}/eventos`), {headers: {Cookie: ck2}, signal: abT.signal});
-  const lt = evT.body.getReader(); assert.match(dec.decode((await lt.read()).value), /"layout":2/);
+  const dec = new TextDecoder(), lt = evT.body.getReader(); assert.match(dec.decode((await lt.read()).value), /"layout":2/);
   await pc(`/api/paineis/${novo.id}`, {method: "PUT", body: JSON.stringify({cfg: {layout: 3, quadrants: []}})});
   assert.match(dec.decode((await lt.read()).value), /"layout":3/); abT.abort();
   assert.strictEqual((await (await pc(`/api/paineis/${novo.id}/versoes`)).json()).versoes.length, 2);
@@ -351,23 +283,14 @@ quadrants:
   const tent = []; for (let k = 0; k < 9; k++) tent.push((await anon("/api/conta/entrar", {method: "POST", body: JSON.stringify({login: "recepcao", senha: "errada-" + k})})).status);
   assert.deepStrictEqual([tent[0], tent.at(-1)], [401, 429]);
 
-  // ---------- salas em disco e versoes: sobrevivem ao reinicio ----------
-  const sala2 = U.novaSala(), [sid2, k2] = sala2.split(".");
-  const v1 = await U.cifrar(k2, {layout: 1}), v2 = await U.cifrar(k2, {layout: 2}), v3 = await U.cifrar(k2, {layout: 3});
-  for (const b of [v1, v2, v3]) assert.strictEqual((await fetch(url(`/api/sala/${sid2}`), {method: "PUT", body: b})).status, 200);
-  assert.ok(fs.existsSync(path.join(DADOS, "salas", sid2 + ".json")));
-  assert.ok(!fs.readFileSync(path.join(DADOS, "salas", sid2 + ".json"), "utf8").includes("layout"));  // so cifrado no disco
+  // ---------- dados das contas em disco: paineis e sessoes sobrevivem ao reinicio do servidor ----------
+  const rec = conta(outro);
+  const pr = await (await rec("/api/paineis", {method: "POST", body: JSON.stringify({nome: "Recepção", cfg: {layout: 1, quadrants: [{links: [{title: "Boas-vindas", url: "midia/codevasf-logo.svg", duration: 20}]}]}})})).json();
   srv.kill(); await new Promise(r => srv.once("exit", r));
   srv = spawn(process.execPath, [path.join(__dirname, "server.js")], {env: ENV, stdio: "inherit"}); await esperar();
-  const ev3 = await fetch(url(`/api/sala/${sid2}`)), l3 = ev3.body.getReader();
-  assert.strictEqual(dec.decode((await l3.read()).value), `data: ${v3}\n\n`); l3.cancel();  // estado atual voltou do disco
-  const {versoes} = await (await fetch(url(`/api/sala/${sid2}/versoes`))).json();
-  assert.deepStrictEqual(versoes.map(v => v.blob), [v3, v2, v1]); assert.strictEqual(versoes[0].atual, true);
-  assert.deepStrictEqual(await U.decifrar(k2, versoes[2].blob), {layout: 1});      // o navegador restaura a mais antiga
-  assert.strictEqual((await fetch(url(`/api/pin/${sid2}/versoes`))).status, 404);
-  // PIN: no maximo 30 tentativas por IP em 5 min (6 digitos dariam para varrer no prazo do convite)
-  const pinAleatorio = () => fetch(url(`/api/pin/${U.novaSala().split(".")[0]}`)).then(r => r.status);
-  const status = []; for (let k = 0; k < 32; k++) status.push(await pinAleatorio());
-  assert.ok(status.slice(0, 25).every(x => x === 404) && status.at(-1) === 429, status.join(","));
+  const volta = await (await rec(`/api/paineis/${pr.id}`)).json();         // mesma sessao (cookie) depois do reinicio
+  assert.strictEqual(volta.nome, "Recepção"); assert.strictEqual(volta.cfg.quadrants[0].links[0].title, "Boas-vindas");
+  // salas e PIN foram removidos (sincronismo agora e pela conta)
+  for (const r of ["/api/sala/AAAAAAAAAAAAAAAAAAAAAA", "/api/pin/AAAAAAAAAAAAAAAAAAAAAA"]) assert.notStrictEqual((await fetch(url(r))).status, 200, r);
   console.log("ok: todos os testes passaram");
 })().catch(e => { console.error(e); process.exitCode = 1; }).finally(() => { srv.kill(); alvo.close(); grafana.close(); fs.rmSync(DADOS, {recursive: true, force: true}); });

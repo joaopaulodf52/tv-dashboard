@@ -23,7 +23,7 @@ services:
       # PROXY_PORTA: "3100"
       # PROXY_PERMITIR: 0.0.0.0/0,::/0   # TVs fora da rede interna (o token so ve monitor-b3, somente leitura)
     volumes:
-      - ./painel-dados:/dados          # salas de sincronizacao (cifradas) e versoes
+      - ./painel-dados:/dados          # contas: paineis com versoes e midia
       # - ./segredos/grafana-tv.token:/run/segredos/grafana-tv.token:ro
     networks: [proxy]
     read_only: true

@@ -1,6 +1,6 @@
 // Contas de usuario (opcionais): o painel continua aberto para quem nao entra. Quem cria conta e entra guarda no
 // servidor varios paineis com nome (ex.: "TV Sala NOC") e as suas imagens/videos; numa TV remota basta entrar e
-// escolher o painel. TVs no mesmo painel recebem cada alteracao na hora (SSE), como nas salas.
+// escolher o painel. TVs no mesmo painel recebem cada alteracao na hora (SSE).
 //
 // Sem dependencias: senha com scrypt (sal proprio), sessao = token aleatorio guardado so como hash (sha256),
 // cookie HttpOnly + SameSite=Lax (+ Secure em https), escrita so com o cabecalho X-GTI (barra CSRF).

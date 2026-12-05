@@ -50,7 +50,7 @@ th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);verti
 <nav>
   <a href="#comecar">Comece em 4 passos</a><a href="#layout">Layout e divisórias</a><a href="#enquadrar">Enquadramento</a>
   <a href="#conteudo">Links, tempo e zoom</a><a href="#midia">Imagens e vídeos</a><a href="#exibir">Modo exibição</a>
-  <a href="#login">Login nos dashboards</a><a href="#tv">Levar para a TV</a><a href="#sync">Sincronizar TVs</a><a href="#privacidade">Privacidade</a>
+  <a href="#login">Login nos dashboards</a><a href="#conta">Sua conta: levar para a TV</a><a href="#privacidade">Privacidade</a>
   <a href="#rede">Dashboards da rede local</a><a href="#problemas">Problemas comuns</a>
 </nav>
 <main>
@@ -64,6 +64,7 @@ th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);verti
     <li><b>Defina o tempo.</b><br>Quanto cada item fica na tela antes de passar para o próximo.</li>
     <li><b>Salve e exiba.</b><br>Clique em <i>Salvar</i>, depois em <i>Iniciar exibição</i>, e aperte <kbd>F</kbd> para tela cheia.</li>
   </ol>
+  <div class="box dica">💡 Vai usar a mesma configuração em outras TVs? Clique em <b>Entrar</b> e guarde-a num painel da sua conta. Veja <a href="#conta">Sua conta</a>.</div>
   <div class="box dica">💡 Exemplo: uma TV de NOC com o Grafana na área 1, o Zabbix na área 2 e, na área 3, um vídeo institucional alternando com um dashboard de chamados a cada 2 minutos.</div>
 
   <h2 id="layout">Layout e divisórias</h2>
@@ -110,7 +111,8 @@ th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);verti
     <li>Depois, clique numa imagem ou vídeo da biblioteca para usar no item.</li>
     <li>Ao escolher um <b>vídeo</b>, o tempo na tela vira a duração dele, para o vídeo passar inteiro.</li>
     <li>Os vídeos tocam <b>sem som</b> e em loop. Os navegadores bloqueiam o som automático.</li>
-    <li>As mídias ficam guardadas <b>neste navegador</b>. Elas não vão para o servidor nem para o arquivo exportado.</li>
+    <li><b>Sem entrar</b>, as mídias ficam guardadas só <b>neste navegador</b>.</li>
+    <li><b>Conectado à sua conta</b>, as mídias enviadas vão para o servidor (selo <i>conta</i>) e aparecem em qualquer TV em que você entrar. Cada conta tem até 500 MB, com até 100 MB por arquivo.</li>
   </ul>
 
   <h2 id="exibir">Modo exibição</h2>
@@ -136,53 +138,49 @@ th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);verti
   </ol>
   <div class="box aviso">⚠️ Se o dashboard pedir login de novo a cada troca, o problema está no sistema e não no painel: ele não guarda a sessão quando é mostrado dentro de outra página. Veja <a href="#problemas">Problemas comuns</a>, ou use <i>↗ Abrir em nova aba</i> uma vez para fazer o login.</div>
 
-  <h2 id="tv">Levar a configuração para a TV ou outro navegador</h2>
-  <p>A configuração fica no navegador onde você cadastrou. Para usar a mesma configuração na TV:</p>
+  <h2 id="conta">Sua conta: levar a configuração para a TV</h2>
+  <p>O painel funciona sem login. Se você quiser usar a mesma configuração em outra TV ou outro navegador, crie uma conta e guarde nela os seus painéis. Cada painel tem um nome (ex.: <i>TV Sala NOC</i>, <i>TV Recepção</i>) e guarda layout, enquadramento e os itens de cada área.</p>
+  <h3>Guardar no computador</h3>
   <ol>
-    <li>No seu computador: <b>Importar / Exportar → Baixar arquivo</b>. Isso gera um <code>.yml</code>.</li>
-    <li>Na TV, abra o painel e vá em <b>Importar / Exportar → Abrir arquivo…</b> (ou cole o conteúdo). Depois clique em <b>Aplicar e salvar</b>.</li>
-    <li>Imagens e vídeos <b>não vão no arquivo</b>: envie-os de novo pela <b>Mídia</b> na TV e escolha cada um no item de novo.</li>
+    <li>Clique em <b>Entrar</b>, no topo. Na janela, use a aba <b>Criar conta</b> (usuário de 3 a 32 letras minúsculas, números, ponto, hífen ou _; senha com pelo menos 8 caracteres). Quem já tem conta usa a aba <b>Entrar</b>.</li>
+    <li>Monte a configuração normalmente.</li>
+    <li>Na janela da conta, dê um nome ao painel e clique em <b>Guardar a configuração atual</b>.</li>
   </ol>
-  <p>O arquivo também serve de <b>backup</b>. Ele é um texto simples (YAML) que dá para editar à mão:</p>
-<pre><code>layout: 2
-tela:
-  resolucao: 1920x1080
-  ajuste: conter
-quadrants:
-- links:
-  - title: Grafana NOC
-    url: http://192.168.0.10:3000/d/abc?kiosk
-    duration: 60
-- links:
-  - title: Zabbix
-    url: http://192.168.0.10/zabbix
-    duration: 300</code></pre>
-
-  <h2 id="sync">Sincronizar várias TVs (salas)</h2>
-  <p>Com uma sala, cada <b>Salvar</b> feito num navegador chega sozinho às outras TVs da sala em menos de um segundo.</p>
+  <h3>Carregar na TV</h3>
   <ol>
-    <li>No computador, clique em <b>Sincronizar → Criar sala com a configuração atual</b>.</li>
-    <li>Para levar a sala à TV, escolha um jeito:
-      <ul>
-        <li><b>Link da TV:</b> copie o link e abra-o no navegador da TV. Ela entra na sala e já começa a exibição. Deixe o link salvo como favorito.</li>
-        <li><b>PIN:</b> clique em <b>Gerar PIN</b>. Na TV, vá em <b>Sincronizar</b>, digite os 6 dígitos e clique em <b>Entrar na sala</b>. O PIN vale 5 minutos.</li>
-      </ul></li>
-    <li>Ao entrar na sala, a configuração da TV é trocada pela da sala.</li>
+    <li>Na TV, abra o painel e clique em <b>Entrar</b> com o mesmo usuário e senha.</li>
+    <li>Na lista, clique em <b>Abrir</b> ao lado do painel. Se a conta tiver um painel só, ele abre sozinho.</li>
+    <li>Clique em <b>Iniciar exibição</b>. A TV fica conectada por 180 dias, mesmo desligando.</li>
   </ol>
+  <div class="box ok">✅ Com um painel aberto, cada <b>Salvar</b> vai para o servidor e chega <b>na hora</b> a todas as TVs que estão com o mesmo painel, inclusive as que estão exibindo. Não é preciso mexer na TV.</div>
+  <table>
+    <tr><th>Na janela da conta</th><th>O que faz</th></tr>
+    <tr><td>Abrir</td><td>Abre o painel nesta tela (troca a configuração atual pela dele). O painel aberto aparece marcado como <i>nesta tela</i>.</td></tr>
+    <tr><td>✎ Renomear</td><td>Muda o nome do painel.</td></tr>
+    <tr><td>🗑 Excluir</td><td>Apaga o painel do servidor (dois cliques para confirmar).</td></tr>
+    <tr><td>Guardar a configuração atual</td><td>Cria um painel novo com o que está nesta tela.</td></tr>
+    <tr><td>Usar esta tela sem painel</td><td>Desliga esta tela do painel: a configuração fica aqui, mas os próximos <i>Salvar</i> não vão mais para o servidor.</td></tr>
+    <tr><td>Alterar senha</td><td>Troca a senha e desconecta as outras TVs da conta.</td></tr>
+    <tr><td>Sair</td><td>Desconecta esta tela da conta. A configuração continua no navegador.</td></tr>
+  </table>
   <ul>
     <li>Cada tela continua com o seu modo: uma pode estar configurando enquanto as outras exibem.</li>
-    <li>Imagens e vídeos enviados pela <b>Mídia</b> não vão junto. Envie o arquivo em cada TV ou use um link.</li>
-    <li>O link e o PIN dão acesso à configuração da sala. Trate os dois como senha.</li>
-    <li><b>Sair da sala</b> desliga a sincronização. A configuração continua no navegador.</li>
+    <li>Se duas telas salvarem ao mesmo tempo, vale a última. O servidor guarda as 20 últimas versões de cada painel.</li>
+    <li>Imagens e vídeos enviados <b>conectado</b> ficam na conta e aparecem em todas as TVs (veja <a href="#midia">Imagens e vídeos</a>).</li>
+    <li>Se o botão <b>Entrar</b> não aparece, as contas não estão ligadas neste servidor: fale com o administrador.</li>
   </ul>
 
-  <h2 id="privacidade">Privacidade: seus dados ficam com você</h2>
-  <p>Links, imagens e vídeos ficam guardados <b>só no navegador</b> em que você cadastrou. O servidor apenas entrega a página e não recebe nada do que você configura.</p>
+  <h2 id="privacidade">Privacidade e segurança</h2>
+  <p><b>Sem entrar</b>, links, imagens e vídeos ficam guardados <b>só no navegador</b> em que você cadastrou. O servidor apenas entrega a página e não recebe nada do que você configura.</p>
   <ul>
-    <li>Outra pessoa que abrir o mesmo endereço vê o painel <b>vazio</b>.</li>
-    <li>Outro navegador, outra TV ou uma aba anônima também abrem vazios.</li>
-    <li>Limpar os dados do site no navegador apaga a configuração. Exporte um backup antes.</li>
-    <li>Numa sala de sincronização, a configuração é <b>cifrada no navegador</b> antes de sair. O servidor só repassa dados embaralhados, sem a chave, e guarda tudo apenas em memória. A chave vai no link depois do <code>#</code>, parte que o navegador nunca envia ao servidor.</li>
+    <li>Outra pessoa que abrir o mesmo endereço vê o painel <b>vazio</b>; outro navegador, outra TV ou uma aba anônima também.</li>
+    <li>Limpar os dados do site no navegador apaga a configuração local. Para não perder, guarde-a num painel da sua conta.</li>
+  </ul>
+  <p><b>Com conta</b>, seus painéis e mídias ficam no servidor e só a sua conta os vê.</p>
+  <ul>
+    <li>A senha é guardada de forma irreversível (<i>scrypt</i>): nem o administrador consegue lê-la.</li>
+    <li>Depois de várias senhas erradas, a conta e o endereço de origem esperam alguns minutos antes de tentar de novo.</li>
+    <li>Numa TV ou computador de uso compartilhado, clique em <b>Sair</b> ao terminar. Se esquecer numa TV, <b>Alterar senha</b> desconecta todas as outras telas.</li>
   </ul>
 
   <h2 id="rede">Dashboards da rede local quando o painel está num domínio https</h2>
@@ -193,7 +191,7 @@ quadrants:
     <li>Em <b>Acesso à rede local</b>, escolha <b>Permitir</b>.</li>
     <li>Recarregue o painel (<kbd>F5</kbd>).</li>
   </ol>
-  <p>Outra opção é abrir o painel pelo endereço <code>http://</code> da sua rede: nesse caso não há bloqueio.</p>
+  <p>Outra opção é abrir o painel pelo endereço <code>http://</code> da sua rede: nesse caso não há bloqueio. O que foi guardado só no navegador por um endereço não aparece no outro; guarde num painel da conta e abra-o pelo outro endereço.</p>
 
   <h2 id="problemas">Problemas comuns</h2>
   <h3>A área fica em branco</h3>
@@ -212,7 +210,9 @@ quadrants:
   <h3>A barra de rolagem aparece</h3>
   <p>O painel já esconde a barra. A roda do mouse continua rolando a página. Se o conteúdo não cabe, aumente a resolução da área (por exemplo, para 4K) ou reduza o zoom.</p>
   <h3>Sumiu tudo</h3>
-  <p>Você está noutro navegador, numa aba anônima ou limpou os dados do site. Importe o último backup em <b>Importar / Exportar</b>.</p>
+  <p>Você está noutro navegador, numa aba anônima ou limpou os dados do site. Se tinha guardado num painel da conta, clique em <b>Entrar</b> e abra o painel de novo. Se usava salas de sincronização ou arquivos exportados, que foram removidos, monte a configuração e guarde-a num painel da conta.</p>
+  <h3>Esqueci a senha</h3>
+  <p>Ainda não há recuperação de senha: crie outra conta e guarde nela os painéis de novo.</p>
 </main>
 </div>
 
