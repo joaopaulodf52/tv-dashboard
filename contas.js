@@ -8,12 +8,16 @@
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
+const {pipeline} = require("stream/promises");
+const {Transform} = require("stream");
 const U = require("./public/util.js");
 
 const LOGIN = /^[a-z0-9][a-z0-9._-]{2,31}$/;
 const MIN_SENHA = 8, MAX_SENHA = 200;
 const SESSAO_DIAS = 180, COOKIE = "gti_sessao";
-const LIM = {contas: +process.env.CONTAS_MAX || 500, paineis: 50, cfg: 512 * 1024, versoes: 20,
+// arquivoPaineis: teto do paineis.json de cada usuario (lido inteiro a cada pedido): passou, as versoes mais antigas saem.
+// sessoesUsuario: TVs/navegadores conectados por usuario; a mais antiga sai (cada login cria uma).
+const LIM = {contas: +process.env.CONTAS_MAX || 500, paineis: 50, cfg: 512 * 1024, versoes: 20, arquivoPaineis: 2 * 1024 * 1024, sessoesUsuario: 30,
              midiaArquivo: 100 * 1024 * 1024, midiaUsuario: (+process.env.CONTAS_MIDIA_MB || 500) * 1024 * 1024,
              midiaTotal: (+process.env.CONTAS_MIDIA_TOTAL_MB || 2048) * 1024 * 1024};   // cadastro aberto: teto do servidor
 const SCRYPT = {N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024};
@@ -41,6 +45,9 @@ function criar(dadosDir, log = console.log) {
   const pastaMidia = id => path.join(pastaUs(id), "midia");
   let sesSujo = false;
   setInterval(() => { if (sesSujo && ativo) { sesSujo = false; gravar(ARQ_SES, sessoes); } }, 30e3).unref();
+  // sessoes vencidas (180 dias) saem do arquivo: sem isto ele cresce para sempre (cada login de TV cria uma)
+  const limparSessoes = () => { const t = agora(); for (const [h, x] of Object.entries(sessoes)) if (t - x.criado > SESSAO_DIAS * 864e5 || !usuarios[x.login]) { delete sessoes[h]; sesSujo = true; } };
+  if (ativo) { limparSessoes(); setInterval(limparSessoes, 3600e3).unref(); }
 
   // ---------- limites de tentativas (por IP e por login) ----------
   const janelas = new Map();
@@ -67,6 +74,8 @@ function criar(dadosDir, log = console.log) {
   function abrirSessao(res, req, u) {
     const tk = crypto.randomBytes(32).toString("base64url");
     sessoes[hash(tk)] = {id: u.id, login: u.login, criado: agora(), visto: agora(), ua: String(req.headers["user-agent"] || "").slice(0, 120)};
+    const doUsuario = Object.entries(sessoes).filter(([, x]) => x.id === u.id).sort((a, b) => b[1].visto - a[1].visto);
+    for (const [h] of doUsuario.slice(LIM.sessoesUsuario)) delete sessoes[h];
     gravar(ARQ_SES, sessoes);
     const https = String(req.headers["x-forwarded-proto"] || (req.socket.encrypted ? "https" : "http")).startsWith("https");
     res.setHeader("Set-Cookie", `${COOKIE}=${tk}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSAO_DIAS * 86400}${https ? "; Secure" : ""}`);
@@ -74,19 +83,63 @@ function criar(dadosDir, log = console.log) {
 
   // ---------- paineis ----------
   const lerPaineis = id => ler(arqPaineis(id), {});
-  const gravarPaineis = (id, p) => { fs.mkdirSync(pastaUs(id), {recursive: true}); gravar(arqPaineis(id), p); };
+  // grava cabendo no teto: tira as versoes mais antigas (de qualquer painel) ate caber; so as configuracoes atuais
+  // nao cabendo, recusa (false) e nada e gravado
+  function gravarPaineis(id, p) {
+    let txt = JSON.stringify(p), n = Buffer.byteLength(txt);
+    while (n > LIM.arquivoPaineis) {
+      let alvo = null;
+      for (const x of Object.values(p)) if (x.versoes.length && (!alvo || x.versoes.at(-1).t < alvo.versoes.at(-1).t)) alvo = x;
+      if (!alvo) return false;
+      n -= Buffer.byteLength(JSON.stringify(alvo.versoes.pop())) + 1;
+      if (n <= LIM.arquivoPaineis) { txt = JSON.stringify(p); n = Buffer.byteLength(txt); }
+    }
+    fs.mkdirSync(pastaUs(id), {recursive: true});
+    const tmp = arqPaineis(id) + ".tmp"; fs.writeFileSync(tmp, txt); fs.renameSync(tmp, arqPaineis(id));
+    return true;
+  }
+  const CHEIO = {erro: "a conta passou do espaço para configurações: apague painéis que não usa"};
   const resumo = p => Object.entries(p).map(([pid, x]) => ({id: pid, nome: x.nome, atualizado: x.t})).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
   const ouvintes = new Map();   // `${uid}/${pid}` -> Set<res>
   function avisar(uid, pid, dados) { for (const o of ouvintes.get(`${uid}/${pid}`) || []) o.write(`data: ${JSON.stringify(dados)}\n\n`); }
   const nomeValido = n => String(n || "").trim().replace(/\s+/g, " ").slice(0, 60);
 
   // ---------- midia no servidor ----------
+  // uso por usuario: varre a pasta so na 1a vez e depois so soma/subtrai (antes cada envio varria a midia de TODOS)
+  const uso = new Map();
+  const ehTemp = f => f.endsWith(".tmp");
   function usoMidia(id) {
-    try { return fs.readdirSync(pastaMidia(id)).reduce((t, f) => t + fs.statSync(path.join(pastaMidia(id), f)).size, 0); } catch { return 0; }
+    if (!uso.has(id)) {
+      let t = 0;
+      try { for (const f of fs.readdirSync(pastaMidia(id))) { const a = path.join(pastaMidia(id), f); if (ehTemp(f)) fs.rmSync(a, {force: true}); else t += fs.statSync(a).size; } } catch {}
+      uso.set(id, t);
+    }
+    return uso.get(id);
+  }
+  const usoTotal = () => Object.values(usuarios).reduce((t, x) => t + usoMidia(x.id), 0);
+  // envio direto para o disco, contando os bytes: a memoria nao depende do tamanho do arquivo (antes o arquivo inteiro
+  // ficava na memoria e um video de ~100 MB derrubava o container de 128 MB)
+  async function receberArquivo(req, destino, max) {
+    const tmp = `${destino}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+    let n = 0;
+    // passou do teto: para de gravar mas le o resto (descarta), para responder 413 em vez de cortar a conexao
+    // (o navegador so mostraria "Failed to fetch")
+    const contar = new Transform({transform(c, _, cb) { n += c.length; cb(null, n > max ? undefined : c); }});
+    try {
+      await pipeline(req, contar, fs.createWriteStream(tmp, {flags: "wx"}));
+      if (n > max) throw Object.assign(new Error("arquivo grande demais ou sem espaço na conta"), {st: 413});
+      fs.renameSync(tmp, destino); return n;
+    } catch (e) { fs.rm(tmp, {force: true}, () => {}); throw e; }
   }
 
   // ---------- respostas ----------
   const json = (res, st, obj, extra = {}) => { res.writeHead(st, {"Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...extra}); res.end(JSON.stringify(obj)); };
+  // recusa um envio ja anunciado (Content-Length) depois de ler e descartar o corpo: responder no meio do envio corta
+  // a conexao e o navegador mostra so "Failed to fetch". Corpo absurdo (> 2x o maximo): fecha logo.
+  function recusar(req, res, st, obj) {
+    if (req.complete || +req.headers["content-length"] > 2 * LIM.midiaArquivo) return json(res, st, obj, {Connection: "close"});
+    req.resume(); req.on("end", () => json(res, st, obj));
+  }
   function corpo(req, max) {
     return new Promise((ok, erro) => {
       let n = 0; const partes = [];
@@ -168,7 +221,7 @@ function criar(dadosDir, log = console.log) {
           if (!nome) return json(res, 400, {erro: "dê um nome ao painel"}), true;
           const novo = crypto.randomBytes(9).toString("base64url");
           paineis[novo] = {nome, cfg: semModo(U.normalizar(b.cfg || {})), t: agora(), versoes: []};
-          gravarPaineis(s.id, paineis);
+          if (!gravarPaineis(s.id, paineis)) return json(res, 507, CHEIO), true;
           return json(res, 201, {id: novo, nome, cfg: paineis[novo].cfg, t: paineis[novo].t}), true;
         }
         if (!pid || !ID.test(pid)) return json(res, 404, {erro: "painel não encontrado"}), true;
@@ -193,7 +246,7 @@ function criar(dadosDir, log = console.log) {
             const cfg = semModo(U.normalizar(b.cfg));
             if (JSON.stringify(cfg) !== JSON.stringify(p.cfg)) { p.versoes = [{t: p.t, cfg: p.cfg}, ...p.versoes].slice(0, LIM.versoes); p.cfg = cfg; }
           }
-          p.t = agora(); gravarPaineis(s.id, paineis);
+          p.t = agora(); if (!gravarPaineis(s.id, paineis)) return json(res, 507, CHEIO), true;
           avisar(s.id, pid, {cfg: p.cfg, nome: p.nome, t: p.t});
           return json(res, 200, {id: pid, nome: p.nome, cfg: p.cfg, t: p.t}), true;
         }
@@ -205,25 +258,30 @@ function criar(dadosDir, log = console.log) {
       if (mm) {
         const nome = mm[1], dir = pastaMidia(s.id);
         if (!nome && req.method === "GET") {
-          let lista = []; try { lista = fs.readdirSync(dir).map(f => { const st = fs.statSync(path.join(dir, f)); return {nome: f, url: "api/midia/" + f, tipo: U.tipoMidia(f), tamanho: st.size, data: st.mtimeMs}; }); } catch {}
+          let lista = []; try { lista = fs.readdirSync(dir).filter(f => !ehTemp(f)).map(f => { const st = fs.statSync(path.join(dir, f)); return {nome: f, url: "api/midia/" + f, tipo: U.tipoMidia(f), tamanho: st.size, data: st.mtimeMs}; }); } catch {}
           return json(res, 200, {midia: lista.sort((a, b) => b.data - a.data), bytes: lista.reduce((t, m) => t + m.tamanho, 0), limite: LIM.midiaUsuario}), true;
         }
-        if (!nome || U.tipoMidia(nome) === "pagina" || nome.startsWith(".")) return json(res, 400, {erro: "nome de mídia inválido"}), true;
+        if (!nome || U.tipoMidia(nome) === "pagina" || nome.startsWith(".") || ehTemp(nome)) return json(res, 400, {erro: "nome de mídia inválido"}), true;
         const arq = path.join(dir, nome);
         if (req.method === "PUT") {
           const nomeFinal = U.nomeMidia(decodeURIComponent(req.headers["x-nome"] || nome)) || nome;
           const tam = +req.headers["content-length"] || 0;
-          if (tam > LIM.midiaArquivo) return json(res, 413, {erro: "arquivo grande demais (máx. 100 MB)"}), true;
-          if (usoMidia(s.id) + tam > LIM.midiaUsuario) return json(res, 507, {erro: "espaço de mídia da conta esgotado"}), true;
-          const total = Object.values(usuarios).reduce((t, x) => t + usoMidia(x.id), 0);
-          if (total + tam > LIM.midiaTotal) return json(res, 507, {erro: "espaço de mídia do servidor esgotado; avise o administrador"}), true;
-          const dados = await corpo(req, LIM.midiaArquivo);
+          if (tam > LIM.midiaArquivo) return recusar(req, res, 413, {erro: "arquivo grande demais (máx. 100 MB)"}), true;
+          const livreConta = LIM.midiaUsuario - usoMidia(s.id), livreServidor = LIM.midiaTotal - usoTotal();
+          if (tam > livreConta) return recusar(req, res, 507, {erro: "espaço de mídia da conta esgotado"}), true;
+          if (tam > livreServidor) return recusar(req, res, 507, {erro: "espaço de mídia do servidor esgotado; avise o administrador"}), true;
           fs.mkdirSync(dir, {recursive: true});
-          const destino = path.join(dir, nomeFinal), tmp = destino + ".tmp";
-          fs.writeFileSync(tmp, dados); fs.renameSync(tmp, destino);
-          return json(res, 201, {nome: nomeFinal, url: "api/midia/" + nomeFinal, tamanho: dados.length}), true;
+          const destino = path.join(dir, nomeFinal);
+          let antes = 0; try { antes = fs.statSync(destino).size; } catch {}
+          // sem Content-Length (envio em partes), o teto vale durante a leitura
+          const n = await receberArquivo(req, destino, Math.min(LIM.midiaArquivo, livreConta + antes, livreServidor + antes));
+          uso.set(s.id, usoMidia(s.id) - antes + n);
+          return json(res, 201, {nome: nomeFinal, url: "api/midia/" + nomeFinal, tamanho: n}), true;
         }
-        if (req.method === "DELETE") { fs.rm(arq, {force: true}, () => {}); return json(res, 200, {ok: true}), true; }
+        if (req.method === "DELETE") {
+          let tam = 0; try { tam = fs.statSync(arq).size; fs.rmSync(arq); uso.set(s.id, Math.max(0, usoMidia(s.id) - tam)); } catch {}
+          return json(res, 200, {ok: true}), true;
+        }
         if (req.method === "GET" || req.method === "HEAD") {
           let st; try { st = fs.statSync(arq); } catch { return json(res, 404, {erro: "mídia não encontrada"}), true; }
           const tipos = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml",
