@@ -1,0 +1,261 @@
+// Contas de usuario (opcionais): o painel continua aberto para quem nao entra. Quem cria conta e entra guarda no
+// servidor varios paineis com nome (ex.: "TV Sala NOC") e as suas imagens/videos; numa TV remota basta entrar e
+// escolher o painel. TVs no mesmo painel recebem cada alteracao na hora (SSE), como nas salas.
+//
+// Sem dependencias: senha com scrypt (sal proprio), sessao = token aleatorio guardado so como hash (sha256),
+// cookie HttpOnly + SameSite=Lax (+ Secure em https), escrita so com o cabecalho X-GTI (barra CSRF).
+// Dados em DADOS_DIR/contas: usuarios.json, sessoes.json e <id>/paineis.json + <id>/midia/*. Gravacao atomica.
+const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
+const U = require("./public/util.js");
+
+const LOGIN = /^[a-z0-9][a-z0-9._-]{2,31}$/;
+const MIN_SENHA = 8, MAX_SENHA = 200;
+const SESSAO_DIAS = 180, COOKIE = "gti_sessao";
+const LIM = {contas: +process.env.CONTAS_MAX || 500, paineis: 50, cfg: 512 * 1024, versoes: 20,
+             midiaArquivo: 100 * 1024 * 1024, midiaUsuario: (+process.env.CONTAS_MIDIA_MB || 500) * 1024 * 1024,
+             midiaTotal: (+process.env.CONTAS_MIDIA_TOTAL_MB || 2048) * 1024 * 1024};   // cadastro aberto: teto do servidor
+const SCRYPT = {N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024};
+
+const ID = /^[\w-]{1,64}$/;
+const agora = () => Date.now();
+const hash = t => crypto.createHash("sha256").update(t).digest("hex");
+const scrypt = (senha, sal) => new Promise((ok, erro) => crypto.scrypt(senha, sal, 32, SCRYPT, (e, k) => e ? erro(e) : ok(k)));
+const semModo = c => ({layout: c.layout, tela: c.tela, quadrants: c.quadrants});
+
+function criar(dadosDir, log = console.log) {
+  const BASE = path.join(dadosDir, "contas");
+  let ativo = false;
+  try { fs.mkdirSync(BASE, {recursive: true}); fs.accessSync(BASE, fs.constants.W_OK); ativo = true; }
+  catch (e) { log(`contas desligadas: ${BASE} sem permissao de gravacao (${e.code})`); }
+
+  // ---------- arquivos JSON com gravacao atomica ----------
+  const ler = (arq, padrao) => { try { return JSON.parse(fs.readFileSync(arq, "utf8")); } catch { return padrao; } };
+  const gravar = (arq, obj) => { const tmp = arq + ".tmp"; fs.writeFileSync(tmp, JSON.stringify(obj)); fs.renameSync(tmp, arq); };
+  const ARQ_US = path.join(BASE, "usuarios.json"), ARQ_SES = path.join(BASE, "sessoes.json");
+  const usuarios = ativo ? ler(ARQ_US, {}) : {};       // login -> {id, sal, chave, criado}
+  const sessoes = ativo ? ler(ARQ_SES, {}) : {};       // hash(token) -> {id, login, criado, visto}
+  const pastaUs = id => path.join(BASE, id);
+  const arqPaineis = id => path.join(pastaUs(id), "paineis.json");
+  const pastaMidia = id => path.join(pastaUs(id), "midia");
+  let sesSujo = false;
+  setInterval(() => { if (sesSujo && ativo) { sesSujo = false; gravar(ARQ_SES, sessoes); } }, 30e3).unref();
+
+  // ---------- limites de tentativas (por IP e por login) ----------
+  const janelas = new Map();
+  function estourou(chave, max, ms) {
+    const t = agora(), l = (janelas.get(chave) || []).filter(x => t - x < ms);
+    janelas.set(chave, l);
+    return l.length >= max;
+  }
+  const marcar = chave => (janelas.get(chave) || janelas.set(chave, []).get(chave)).push(agora());
+  setInterval(() => { const t = agora(); for (const [k, l] of janelas) if (!l.some(x => t - x < 3600e3)) janelas.delete(k); }, 600e3).unref();
+
+  // ---------- sessao ----------
+  function lerCookie(req) {
+    const m = new RegExp(`(?:^|;\\s*)${COOKIE}=([\\w-]{43})`).exec(req.headers.cookie || "");
+    return m ? m[1] : null;
+  }
+  function sessao(req) {
+    const tk = lerCookie(req); if (!tk) return null;
+    const s = sessoes[hash(tk)];
+    if (!s || agora() - s.criado > SESSAO_DIAS * 864e5 || !usuarios[s.login]) return null;
+    if (agora() - s.visto > 3600e3) { s.visto = agora(); sesSujo = true; }
+    return s;
+  }
+  function abrirSessao(res, req, u) {
+    const tk = crypto.randomBytes(32).toString("base64url");
+    sessoes[hash(tk)] = {id: u.id, login: u.login, criado: agora(), visto: agora(), ua: String(req.headers["user-agent"] || "").slice(0, 120)};
+    gravar(ARQ_SES, sessoes);
+    const https = String(req.headers["x-forwarded-proto"] || (req.socket.encrypted ? "https" : "http")).startsWith("https");
+    res.setHeader("Set-Cookie", `${COOKIE}=${tk}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSAO_DIAS * 86400}${https ? "; Secure" : ""}`);
+  }
+
+  // ---------- paineis ----------
+  const lerPaineis = id => ler(arqPaineis(id), {});
+  const gravarPaineis = (id, p) => { fs.mkdirSync(pastaUs(id), {recursive: true}); gravar(arqPaineis(id), p); };
+  const resumo = p => Object.entries(p).map(([pid, x]) => ({id: pid, nome: x.nome, atualizado: x.t})).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  const ouvintes = new Map();   // `${uid}/${pid}` -> Set<res>
+  function avisar(uid, pid, dados) { for (const o of ouvintes.get(`${uid}/${pid}`) || []) o.write(`data: ${JSON.stringify(dados)}\n\n`); }
+  const nomeValido = n => String(n || "").trim().replace(/\s+/g, " ").slice(0, 60);
+
+  // ---------- midia no servidor ----------
+  function usoMidia(id) {
+    try { return fs.readdirSync(pastaMidia(id)).reduce((t, f) => t + fs.statSync(path.join(pastaMidia(id), f)).size, 0); } catch { return 0; }
+  }
+
+  // ---------- respostas ----------
+  const json = (res, st, obj, extra = {}) => { res.writeHead(st, {"Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...extra}); res.end(JSON.stringify(obj)); };
+  function corpo(req, max) {
+    return new Promise((ok, erro) => {
+      let n = 0; const partes = [];
+      req.on("data", c => { n += c.length; if (n > max) { erro(Object.assign(new Error("grande demais"), {st: 413})); req.destroy(); } else partes.push(c); });
+      req.on("end", () => ok(Buffer.concat(partes)));
+      req.on("error", erro);
+    });
+  }
+  const jsonCorpo = async (req, max = LIM.cfg + 4096) => { try { return JSON.parse((await corpo(req, max)).toString() || "{}"); } catch (e) { if (e.st) throw e; throw Object.assign(new Error("JSON invalido"), {st: 400}); } };
+
+  // ---------- rotas: devolve true se tratou ----------
+  async function rota(req, res, caminho, ip) {
+    if (!caminho.startsWith("/api/conta") && !caminho.startsWith("/api/paineis") && !caminho.startsWith("/api/midia")) return false;
+    if (!ativo) return json(res, 503, {erro: "contas indisponíveis: o servidor está sem pasta de dados gravável"}), true;
+    const escrita = !["GET", "HEAD"].includes(req.method);
+    if (escrita && req.headers["x-gti"] !== "1") return json(res, 403, {erro: "pedido sem o cabeçalho do painel"}), true;   // CSRF
+    try {
+      // ----- conta -----
+      if (caminho === "/api/conta/registrar" && req.method === "POST") {
+        if (estourou("reg:" + ip, 5, 3600e3)) return json(res, 429, {erro: "muitas contas criadas deste endereço; tente mais tarde"}), true;
+        const b = await jsonCorpo(req, 4096), login = String(b.login || "").trim().toLowerCase(), senha = String(b.senha || "");
+        if (!LOGIN.test(login)) return json(res, 400, {erro: "usuário: 3 a 32 caracteres (letras minúsculas, números, ponto, hífen ou _)"}), true;
+        if (senha.length < MIN_SENHA || senha.length > MAX_SENHA) return json(res, 400, {erro: `senha: no mínimo ${MIN_SENHA} caracteres`}), true;
+        if (usuarios[login]) return json(res, 409, {erro: "este usuário já existe"}), true;
+        if (Object.keys(usuarios).length >= LIM.contas) return json(res, 507, {erro: "limite de contas do servidor atingido"}), true;
+        marcar("reg:" + ip);
+        const sal = crypto.randomBytes(16);
+        const u = {id: crypto.randomBytes(12).toString("base64url"), login, sal: sal.toString("base64"), chave: (await scrypt(senha, sal)).toString("base64"), criado: agora()};
+        usuarios[login] = u; gravar(ARQ_US, usuarios);
+        abrirSessao(res, req, u);
+        log(`conta criada: ${login}`);
+        return json(res, 201, {login, paineis: []}), true;
+      }
+      if (caminho === "/api/conta/entrar" && req.method === "POST") {
+        const b = await jsonCorpo(req, 4096), login = String(b.login || "").trim().toLowerCase(), senha = String(b.senha || "");
+        if (estourou("ip:" + ip, 20, 900e3) || estourou("us:" + login, 8, 900e3)) return json(res, 429, {erro: "muitas tentativas; aguarde 15 minutos"}), true;
+        const u = usuarios[login];
+        // sempre calcula o scrypt (mesmo sem usuario): o tempo de resposta nao revela se o login existe
+        const chave = await scrypt(senha, u ? Buffer.from(u.sal, "base64") : Buffer.alloc(16));
+        if (!u || !crypto.timingSafeEqual(chave, Buffer.from(u.chave, "base64"))) {
+          marcar("ip:" + ip); marcar("us:" + login);
+          return json(res, 401, {erro: "usuário ou senha incorretos"}), true;
+        }
+        abrirSessao(res, req, u);
+        return json(res, 200, {login, paineis: resumo(lerPaineis(u.id))}), true;
+      }
+      const s = sessao(req);
+      if (caminho === "/api/conta/sair" && req.method === "POST") {
+        const tk = lerCookie(req); if (tk) { delete sessoes[hash(tk)]; gravar(ARQ_SES, sessoes); }
+        res.setHeader("Set-Cookie", `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+        return json(res, 200, {ok: true}), true;
+      }
+      if (!s) return json(res, 401, {erro: "não está conectado"}), true;
+      if (caminho === "/api/conta" && req.method === "GET") return json(res, 200, {login: s.login, paineis: resumo(lerPaineis(s.id)), midia_bytes: usoMidia(s.id), midia_limite: LIM.midiaUsuario}), true;
+      if (caminho === "/api/conta/senha" && req.method === "POST") {
+        const b = await jsonCorpo(req, 4096), u = usuarios[s.login];
+        if (estourou("us:" + s.login, 8, 900e3)) return json(res, 429, {erro: "muitas tentativas; aguarde 15 minutos"}), true;
+        if (!crypto.timingSafeEqual(await scrypt(String(b.atual || ""), Buffer.from(u.sal, "base64")), Buffer.from(u.chave, "base64"))) {
+          marcar("us:" + s.login); return json(res, 401, {erro: "senha atual incorreta"}), true;
+        }
+        const nova = String(b.nova || "");
+        if (nova.length < MIN_SENHA || nova.length > MAX_SENHA) return json(res, 400, {erro: `senha nova: no mínimo ${MIN_SENHA} caracteres`}), true;
+        const sal = crypto.randomBytes(16);
+        Object.assign(u, {sal: sal.toString("base64"), chave: (await scrypt(nova, sal)).toString("base64")}); gravar(ARQ_US, usuarios);
+        // troca de senha derruba as outras sessoes (TV esquecida, senha vazada)
+        const atual = hash(lerCookie(req));
+        for (const [h, x] of Object.entries(sessoes)) if (x.id === s.id && h !== atual) delete sessoes[h];
+        gravar(ARQ_SES, sessoes);
+        return json(res, 200, {ok: true}), true;
+      }
+      // ----- paineis -----
+      const mp = /^\/api\/paineis(?:\/([\w-]+))?(?:\/(eventos|versoes))?$/.exec(caminho);
+      if (mp) {
+        const [, pid, extra] = mp, paineis = lerPaineis(s.id);
+        if (!pid && req.method === "GET") return json(res, 200, {paineis: resumo(paineis)}), true;
+        if (!pid && req.method === "POST") {
+          if (Object.keys(paineis).length >= LIM.paineis) return json(res, 507, {erro: `no máximo ${LIM.paineis} painéis por usuário`}), true;
+          const b = await jsonCorpo(req), nome = nomeValido(b.nome);
+          if (!nome) return json(res, 400, {erro: "dê um nome ao painel"}), true;
+          const novo = crypto.randomBytes(9).toString("base64url");
+          paineis[novo] = {nome, cfg: semModo(U.normalizar(b.cfg || {})), t: agora(), versoes: []};
+          gravarPaineis(s.id, paineis);
+          return json(res, 201, {id: novo, nome, cfg: paineis[novo].cfg, t: paineis[novo].t}), true;
+        }
+        if (!pid || !ID.test(pid)) return json(res, 404, {erro: "painel não encontrado"}), true;
+        const p = paineis[pid];
+        if (!p) return json(res, 404, {erro: "painel não encontrado"}), true;
+        if (extra === "eventos" && req.method === "GET") {
+          res.writeHead(200, {"Content-Type": "text/event-stream", "Cache-Control": "no-store", "X-Accel-Buffering": "no"});
+          res.write(`data: ${JSON.stringify({cfg: p.cfg, nome: p.nome, t: p.t})}\n\n`);
+          const k = `${s.id}/${pid}`; if (!ouvintes.has(k)) ouvintes.set(k, new Set());
+          ouvintes.get(k).add(res);
+          const vivo = setInterval(() => res.write(": ok\n\n"), 25e3);
+          req.on("close", () => { clearInterval(vivo); ouvintes.get(k)?.delete(res); });
+          return true;
+        }
+        if (extra === "versoes" && req.method === "GET") return json(res, 200, {versoes: [{t: p.t, cfg: p.cfg, atual: true}, ...p.versoes]}), true;
+        if (extra) return json(res, 404, {erro: "não encontrado"}), true;
+        if (req.method === "GET") return json(res, 200, {id: pid, nome: p.nome, cfg: p.cfg, t: p.t}), true;
+        if (req.method === "PUT") {
+          const b = await jsonCorpo(req);
+          if (b.nome !== undefined) { const n = nomeValido(b.nome); if (!n) return json(res, 400, {erro: "nome vazio"}), true; p.nome = n; }
+          if (b.cfg) {
+            const cfg = semModo(U.normalizar(b.cfg));
+            if (JSON.stringify(cfg) !== JSON.stringify(p.cfg)) { p.versoes = [{t: p.t, cfg: p.cfg}, ...p.versoes].slice(0, LIM.versoes); p.cfg = cfg; }
+          }
+          p.t = agora(); gravarPaineis(s.id, paineis);
+          avisar(s.id, pid, {cfg: p.cfg, nome: p.nome, t: p.t});
+          return json(res, 200, {id: pid, nome: p.nome, cfg: p.cfg, t: p.t}), true;
+        }
+        if (req.method === "DELETE") { delete paineis[pid]; gravarPaineis(s.id, paineis); avisar(s.id, pid, {apagado: true}); return json(res, 200, {ok: true}), true; }
+        return json(res, 405, {erro: "método não permitido"}), true;
+      }
+      // ----- midia do usuario (vale em qualquer TV em que ele entrar) -----
+      const mm = /^\/api\/midia(?:\/([\w.-]+))?$/.exec(caminho);
+      if (mm) {
+        const nome = mm[1], dir = pastaMidia(s.id);
+        if (!nome && req.method === "GET") {
+          let lista = []; try { lista = fs.readdirSync(dir).map(f => { const st = fs.statSync(path.join(dir, f)); return {nome: f, url: "api/midia/" + f, tipo: U.tipoMidia(f), tamanho: st.size, data: st.mtimeMs}; }); } catch {}
+          return json(res, 200, {midia: lista.sort((a, b) => b.data - a.data), bytes: lista.reduce((t, m) => t + m.tamanho, 0), limite: LIM.midiaUsuario}), true;
+        }
+        if (!nome || U.tipoMidia(nome) === "pagina" || nome.startsWith(".")) return json(res, 400, {erro: "nome de mídia inválido"}), true;
+        const arq = path.join(dir, nome);
+        if (req.method === "PUT") {
+          const nomeFinal = U.nomeMidia(decodeURIComponent(req.headers["x-nome"] || nome)) || nome;
+          const tam = +req.headers["content-length"] || 0;
+          if (tam > LIM.midiaArquivo) return json(res, 413, {erro: "arquivo grande demais (máx. 100 MB)"}), true;
+          if (usoMidia(s.id) + tam > LIM.midiaUsuario) return json(res, 507, {erro: "espaço de mídia da conta esgotado"}), true;
+          const total = Object.values(usuarios).reduce((t, x) => t + usoMidia(x.id), 0);
+          if (total + tam > LIM.midiaTotal) return json(res, 507, {erro: "espaço de mídia do servidor esgotado; avise o administrador"}), true;
+          const dados = await corpo(req, LIM.midiaArquivo);
+          fs.mkdirSync(dir, {recursive: true});
+          const destino = path.join(dir, nomeFinal), tmp = destino + ".tmp";
+          fs.writeFileSync(tmp, dados); fs.renameSync(tmp, destino);
+          return json(res, 201, {nome: nomeFinal, url: "api/midia/" + nomeFinal, tamanho: dados.length}), true;
+        }
+        if (req.method === "DELETE") { fs.rm(arq, {force: true}, () => {}); return json(res, 200, {ok: true}), true; }
+        if (req.method === "GET" || req.method === "HEAD") {
+          let st; try { st = fs.statSync(arq); } catch { return json(res, 404, {erro: "mídia não encontrada"}), true; }
+          const tipos = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml",
+                         ".avif": "image/avif", ".bmp": "image/bmp", ".mp4": "video/mp4", ".m4v": "video/mp4", ".webm": "video/webm", ".ogv": "video/ogg", ".mov": "video/quicktime"};
+          const tipo = tipos[path.extname(arq).toLowerCase()] || "application/octet-stream";
+          // video: aceita Range (a TV pula no video e o navegador busca so o pedaco)
+          const faixa = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || "");
+          const h = {"Content-Type": tipo, "Accept-Ranges": "bytes", "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff",
+                     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox"};
+          if (faixa) {
+            const ini = faixa[1] ? +faixa[1] : st.size - +faixa[2], fim = faixa[1] && faixa[2] ? Math.min(+faixa[2], st.size - 1) : st.size - 1;
+            if (ini < 0 || ini > fim) { res.writeHead(416, {"Content-Range": `bytes */${st.size}`}); res.end(); return true; }
+            res.writeHead(206, {...h, "Content-Range": `bytes ${ini}-${fim}/${st.size}`, "Content-Length": fim - ini + 1});
+            if (req.method === "HEAD") res.end(); else fs.createReadStream(arq, {start: ini, end: fim}).pipe(res);
+            return true;
+          }
+          res.writeHead(200, {...h, "Content-Length": st.size});
+          if (req.method === "HEAD") res.end(); else fs.createReadStream(arq).pipe(res);
+          return true;
+        }
+        return json(res, 405, {erro: "método não permitido"}), true;
+      }
+      return json(res, 404, {erro: "não encontrado"}), true;
+    } catch (e) {
+      if (!res.headersSent) json(res, e.st || 500, {erro: e.st ? e.message : "erro interno"});
+      if (!e.st) log("contas: " + (e.stack || e));
+      return true;
+    }
+  }
+
+  function fechar() { if (ativo && sesSujo) gravar(ARQ_SES, sessoes); for (const l of ouvintes.values()) for (const o of l) o.end(); }
+  return {rota, ativo: () => ativo, fechar};
+}
+
+module.exports = {criar, LOGIN, COOKIE};

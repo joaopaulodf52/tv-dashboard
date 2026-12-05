@@ -1,6 +1,6 @@
 FROM node:22-alpine
 WORKDIR /app
-COPY server.js proxy.js ./
+COPY server.js proxy.js contas.js ./
 COPY public ./public
 # /dados: salas de sincronizacao cifradas e suas versoes (monte um volume para sobreviver a atualizacoes)
 RUN mkdir -p /dados && chown node:node /dados

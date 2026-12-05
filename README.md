@@ -238,6 +238,27 @@ PROXY_1_HOST=grafana-tv.interno.gov.br              # com https: host no NPM int
 
 Não há API de configuração em texto claro nem de mídia. As rotas de sala só aceitam blobs cifrados (`<iv>.<dados>` em base64url) e os guardam em `/dados/salas/<id>.json` (sem pasta gravável, só em memória).
 
+## Contas: painéis guardados no servidor (opcional)
+
+O painel continua aberto: sem entrar, tudo fica só no navegador, como antes. Quem quiser clica em **Entrar** (ou **Criar conta** na mesma janela) e passa a guardar no servidor:
+
+- **Vários painéis com nome** ("TV Sala NOC", "TV Recepção"). Em qualquer TV: **Entrar → Abrir** o painel. Com um painel aberto, cada **Salvar** vai para o servidor e chega na hora às outras TVs que usam o mesmo painel (inclusive às que estão exibindo). As últimas 20 versões ficam guardadas.
+- **Imagens e vídeos da conta**: conectado, o que é enviado em **Mídia** vai para o servidor e aparece em qualquer TV em que a pessoa entrar (vídeo com avanço por faixa, `Range`).
+- **A TV fica conectada** por 180 dias; **Sair** encerra a sessão, e **Alterar senha** desconecta as outras TVs da conta.
+
+| Segurança | Como |
+|---|---|
+| Senha | `scrypt` com sal próprio por usuário; comparação em tempo constante; o tempo de resposta não revela se o usuário existe |
+| Sessão | token aleatório guardado no servidor só como hash; cookie `HttpOnly`, `SameSite=Lax` e `Secure` em https |
+| CSRF | toda escrita exige o cabeçalho `X-GTI: 1` (outro site não consegue enviar) |
+| Força bruta | 8 erros por usuário e 20 por IP em 15 min → espera; no máximo 5 contas novas por IP por hora |
+| Cadastro aberto | teto de contas (`CONTAS_MAX`, 500), 50 painéis por usuário, 512 KB por configuração, mídia por usuário (`CONTAS_MIDIA_MB`, 500) e total do servidor (`CONTAS_MIDIA_TOTAL_MB`, 2048) |
+| Isolamento | cada usuário só vê os próprios painéis e mídias; a configuração é validada no servidor pela mesma função do navegador |
+
+Precisa da pasta de dados gravável (`/dados`, uid 1000): sem ela o botão **Entrar** não aparece (`/api/info` → `"contas": false`).
+
+API (todas as escritas com `X-GTI: 1`): `POST /api/conta/registrar|entrar|sair|senha`, `GET /api/conta`, `GET|POST /api/paineis`, `GET|PUT|DELETE /api/paineis/<id>`, `GET /api/paineis/<id>/eventos` (SSE) e `/versoes`, `GET /api/midia`, `GET|PUT|DELETE /api/midia/<nome>`.
+
 ## Sincronizar TVs (salas)
 
 > **Painel aberto em http (ex.: `http://<ip>:8080`):** o navegador só oferece a criptografia nativa (Web Crypto) em página segura (https ou `localhost`). Sem ela, o painel carrega `cripto.js` (AES-256-GCM e PBKDF2-SHA256 da biblioteca auditada [noble](https://paulmillr.com/noble), MIT) e cifra exatamente igual: TV em http e navegador em https usam a mesma sala. O PIN leva alguns segundos para ser calculado nesse modo (é proposital: torna caro adivinhá-lo).

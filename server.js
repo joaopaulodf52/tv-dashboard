@@ -89,6 +89,8 @@ const VERSOES = 20;
 let gravavel = false;
 try { fs.mkdirSync(PASTA_SALAS, {recursive: true}); fs.accessSync(PASTA_SALAS, fs.constants.W_OK); gravavel = true; }
 catch (e) { console.log(`salas so em memoria: ${PASTA_SALAS} sem permissao de gravacao (${e.code})`); }
+// contas de usuario (opcionais): paineis com nome e midia guardados no servidor (contas.js)
+const CONTAS = require("./contas").criar(DADOS);
 const salas = new Map();     // id -> {blob, t, versoes: [{t, blob}], ouvintes: Set<res>}
 const arqSala = id => path.join(PASTA_SALAS, id + ".json");
 function gravarSala(id, s) {
@@ -172,8 +174,9 @@ const servidor = http.createServer((req, res) => {
   let rota;
   try { rota = decodeURIComponent(new URL(req.url, "http://x").pathname); } catch { return json(res, 400, {erro: "url invalida"}); }
   if (rota === "/health") return json(res, 200, {ok: true, versao: VERSAO});
-  if (rota === "/api/info" && req.method === "GET") return json(res, 200, {versao: VERSAO_INFO, proxies: PROXIES, salasEmDisco: gravavel});
+  if (rota === "/api/info" && req.method === "GET") return json(res, 200, {versao: VERSAO_INFO, proxies: PROXIES, salasEmDisco: gravavel, contas: CONTAS.ativo()});
   if (rota === "/api/proxies" && req.method === "GET") return json(res, 200, PROXY.estados(CFG_PROXY, proxies));   // saude dos proxies (sem token)
+  if (/^\/api\/(conta|paineis|midia)(\/|$)/.test(rota)) { CONTAS.rota(req, res, rota, ipCliente(req)); return; }
   const m = /^\/api\/(sala|pin)\/([^/]+)(?:\/(versoes))?$/.exec(rota);
   if (m) return rotaSala(req, res, m[1], m[2], m[1] === "sala" ? m[3] : m[3] && "x");
   if (req.method !== "GET" && req.method !== "HEAD") return json(res, 405, {erro: "metodo nao permitido"});
@@ -189,6 +192,7 @@ const proxies = PROXY.iniciar(CFG_PROXY);
 function encerrar(sinal) {
   console.log(`${sinal}: encerrando`);
   for (const s of salas.values()) for (const o of s.ouvintes) o.end();
+  CONTAS.fechar();
   servidor.close(); proxies.forEach(p => p.close());
   setTimeout(() => process.exit(0), 1500).unref();
 }
