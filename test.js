@@ -34,7 +34,10 @@ const grafana = http.createServer((req, res) => {
 }).listen(GRAF);
 const TOKEN_ARQ = path.join(DADOS, "token-grafana");
 fs.writeFileSync(TOKEN_ARQ, "glsa_primeiro\n");
-const ENV = {...process.env, PORT, DADOS_DIR: DADOS, CONTAS_MIDIA_MB: "1", PROXY_1_DESTINO: `http://127.0.0.1:${ALVO}`, PROXY_1_PORTA: PPORTA,
+// proxies de usuario: o "Grafana" de mentira pelo IP da maquina (127.0.0.1 e sempre bloqueado para usuarios)
+const IPL = Object.values(os.networkInterfaces()).flat().find(a => a && a.family === "IPv4" && !a.internal)?.address;
+const ENV = {...process.env, PORT, DADOS_DIR: DADOS, CONTAS_MIDIA_MB: "1", CONTAS_ADMIN: "admin.ti",
+             PROXY_USUARIOS_URL: `http://{nome}.tv.teste:${PORT + 4000}`, PROXY_USUARIOS_DESTINOS: `${IPL},*.liberado.teste`, PROXY_1_DESTINO: `http://127.0.0.1:${ALVO}`, PROXY_1_PORTA: PPORTA,
              PROXY_2_DESTINO: `http://127.0.0.1:${GRAF}`, PROXY_2_TIPO: "grafana", PROXY_2_HOST: "grafana-tv.teste", PROXY_2_ENDERECOS: "https://grafana.exemplo.gov.br",
              PROXY_2_TOKEN_ARQUIVO: TOKEN_ARQ, PROXY_2_DASHBOARDS: "noc1,noc2",
              PROXY_3_DESTINO: `http://127.0.0.1:${DESLIGADO}`, PROXY_3_TIPO: "grafana", PROXY_3_HOST: "grafana-off.teste", PROXY_PORTA: HPORTA,
@@ -236,6 +239,11 @@ const U = require("./public/util.js");
   assert.strictEqual(U.viaProxy("https://grafana2.exemplo.gov.br/d/x", ambos, {protocol: "http:", hostname: "172.20.0.23"}), "http://172.20.0.23:3001/d/x");   // painel pelo IP: porta
   assert.strictEqual(U.viaProxy("https://grafana2.exemplo.gov.br/d/x", ambos, {protocol: "https:", hostname: "painel.exemplo.gov.br"}), "https://grafana-tv.exemplo.gov.br/d/x");  // pelo nome: host
 
+  // proxy de usuario: entra por /__gti/entrar com a chave e volta ao mesmo caminho, busca e #
+  const PU = [{destino: "http://10.10.0.25:3000", enderecos: ["https://grafana.exemplo.gov.br"], publico: "https://noc.tv.exemplo.gov.br", chave: "K1"}];
+  assert.strictEqual(U.viaProxy("https://grafana.exemplo.gov.br/d/abc?orgId=1&kiosk#x", PU, {protocol: "https:", hostname: "painel"}),
+    "https://noc.tv.exemplo.gov.br/__gti/entrar?k=K1&volta=%2Fd%2Fabc%3ForgId%3D1%26kiosk%23x");
+  assert.strictEqual(U.viaProxy("https://outro.gov.br/d/abc", PU, {protocol: "https:", hostname: "painel"}), "https://outro.gov.br/d/abc");
   // link colado com dois "?" (ex.: "...&refresh=auto?kiosk"): o segundo vira "&"
   assert.strictEqual(U.normalizar({quadrants: [{links: [{url: "https://g.exemplo/d/x?orgId=1&refresh=auto?kiosk"}]}]}).quadrants[0].links[0].url,
                      "https://g.exemplo/d/x?orgId=1&refresh=auto&kiosk");
@@ -317,6 +325,62 @@ const U = require("./public/util.js");
   const tent = []; for (let k = 0; k < 9; k++) tent.push((await anon("/api/conta/entrar", {method: "POST", body: JSON.stringify({login: "recepcao", senha: "errada-" + k})})).status);
   assert.deepStrictEqual([tent[0], tent.at(-1)], [401, 429]);
 
+  // ---------- proxies de usuario: so contas autorizadas pelo administrador, destinos da lista, acesso pela chave ----------
+  const info2 = await (await fetch(url("/api/info"))).json();
+  assert.strictEqual(info2.proxyUsuarios, `http://{nome}.tv.teste:${HPORTA}`);
+  const adm = conta(pegaCookie(await anon("/api/conta/registrar", {method: "POST", body: JSON.stringify({login: "admin.ti", senha: "senha-admin-1"})})));
+  const op = conta(pegaCookie(await anon("/api/conta/registrar", {method: "POST", body: JSON.stringify({login: "operador", senha: "senha-oper-1"})})));
+  const novoPx = (c, b) => c("/api/conta/proxies", {method: "POST", body: JSON.stringify(b)});
+  const pxBase = {nome: "noc-op", destino: `http://${IPL}:${GRAF}`, tipo: "grafana", token: "glsa_usuario", dashboards: "noc9"};
+  assert.strictEqual((await (await adm("/api/conta")).json()).admin, true);
+  assert.strictEqual((await (await op("/api/conta")).json()).podeProxy, false);
+  assert.strictEqual((await novoPx(op, pxBase)).status, 403);                                // sem autorizacao
+  assert.strictEqual((await op("/api/admin/usuarios")).status, 403);                           // so administrador
+  const lu = (await (await adm("/api/admin/usuarios")).json()).usuarios;
+  assert.deepStrictEqual(lu.filter(u => ["admin.ti", "operador"].includes(u.login)).map(u => [u.login, u.admin, u.podeProxy]), [["admin.ti", true, true], ["operador", false, false]]);
+  assert.strictEqual((await adm("/api/admin/usuarios/operador", {method: "PUT", body: JSON.stringify({podeProxy: true})})).status, 200);
+  // destinos fora da lista do administrador (inclusive loopback e metadados de nuvem) sao recusados
+  for (const d of [`http://127.0.0.1:${GRAF}`, "http://169.254.169.254", "http://10.99.0.1:3000", "ftp://x", `http://u:p@${IPL}`])
+    assert.strictEqual((await novoPx(op, {...pxBase, destino: d})).status, 400, d);
+  assert.strictEqual((await novoPx(op, {...pxBase, nome: "admin"})).status, 400);                  // nome reservado
+  const cri = await novoPx(op, pxBase); assert.strictEqual(cri.status, 201);
+  const px = await cri.json();
+  assert.strictEqual(px.publico, `http://noc-op.tv.teste:${HPORTA}`); assert.strictEqual(px.temToken, true); assert.strictEqual(px.token, undefined);
+  assert.ok(px.chave.length >= 32 && px.ativo);
+  assert.strictEqual((await novoPx(op, pxBase)).status, 409);                                // nome unico entre todos
+  // acesso: sem a chave nada passa; /__gti/entrar com a chave poe o cookie e volta ao caminho pedido
+  const H = "noc-op.tv.teste";
+  assert.strictEqual((await pedir(H, "/api/dashboards/uid/noc9")).status, 403);
+  assert.strictEqual((await pedir(H, "/__gti/entrar?k=errada&volta=/d/noc9")).status, 403);
+  const entPx = await pedir(H, `/__gti/entrar?k=${px.chave}&volta=${encodeURIComponent("/d/noc9?orgId=1")}`);
+  assert.strictEqual(entPx.status, 302); assert.strictEqual(entPx.headers.get("location"), "/d/noc9?orgId=1");
+  const ck = [].concat(entPx.headers.get("set-cookie"))[0];
+  assert.match(ck, /^gti_px=[\w-]+; Path=\/; HttpOnly/); assert.match(ck, /SameSite=Lax/);
+  for (const v of ["//evil.example/x", "/\\evil.example", "https://evil.example"])
+    assert.strictEqual((await pedir(H, `/__gti/entrar?k=${px.chave}&volta=${encodeURIComponent(v)}`)).headers.get("location"), "/", v);   // sem redirecionamento aberto
+  const comChave = {headers: {Cookie: `gti_px=${px.chave}; grafana_session=x`}};
+  const dash = await pedir(H, "/api/dashboards/uid/noc9", comChave);
+  assert.strictEqual(dash.status, 200); assert.strictEqual((await dash.json()).auth, "Bearer glsa_usuario");   // token do usuario injetado
+  assert.strictEqual((await pedir(H, "/api/dashboards/uid/outro", comChave)).status, 403);                  // so os dashboards dele
+  assert.strictEqual((await pedir(H, "/api/dashboards/db", {...comChave, method: "POST"})).status, 403);    // somente leitura
+  assert.strictEqual((await pedir("nao-existe.tv.teste", "/api/health", comChave)).status, 421);
+  // a TV conectada a conta recebe os proxies (com a chave); outra conta nao ve
+  assert.deepStrictEqual((await (await op("/api/conta/proxies")).json()).proxies.map(p => [p.nome, p.chave === px.chave]), [["noc-op", true]]);
+  assert.deepStrictEqual((await (await adm("/api/conta/proxies")).json()).proxies, []);
+  // editar: token "" remove; nova chave corta quem tinha a antiga
+  const ed1 = await (await op(`/api/conta/proxies/${px.id}`, {method: "PUT", body: JSON.stringify({novaChave: true, dashboards: "noc9,noc10"})})).json();
+  assert.notStrictEqual(ed1.chave, px.chave); assert.strictEqual(ed1.temToken, true);
+  assert.strictEqual((await pedir(H, "/api/dashboards/uid/noc9", comChave)).status, 403);
+  const comChave2 = {headers: {Cookie: `gti_px=${ed1.chave}`}};
+  assert.strictEqual((await pedir(H, "/api/dashboards/uid/noc10", comChave2)).status, 200);
+  // retirar a autorizacao desliga o proxy na hora
+  await adm("/api/admin/usuarios/operador", {method: "PUT", body: JSON.stringify({podeProxy: false})});
+  assert.strictEqual((await pedir(H, "/api/dashboards/uid/noc9", comChave2)).status, 421);
+  assert.strictEqual((await (await op("/api/conta/proxies")).json()).proxies[0].ativo, false);
+  assert.strictEqual((await op(`/api/conta/proxies/${px.id}`, {method: "PUT", body: "{}"})).status, 403);
+  await adm("/api/admin/usuarios/operador", {method: "PUT", body: JSON.stringify({podeProxy: true})});
+  assert.strictEqual((await pedir(H, "/api/dashboards/uid/noc9", comChave2)).status, 200);
+
   // ---------- dados das contas em disco: paineis e sessoes sobrevivem ao reinicio do servidor ----------
   const rec = conta(outro);
   const pr = await (await rec("/api/paineis", {method: "POST", body: JSON.stringify({nome: "Recepção", cfg: {layout: 1, quadrants: [{links: [{title: "Boas-vindas", url: "midia/codevasf-logo.svg", duration: 20}]}]}})})).json();
@@ -324,6 +388,9 @@ const U = require("./public/util.js");
   srv = spawn(process.execPath, [path.join(__dirname, "server.js")], {env: ENV, stdio: "inherit"}); await esperar();
   const volta = await (await rec(`/api/paineis/${pr.id}`)).json();         // mesma sessao (cookie) depois do reinicio
   assert.strictEqual(volta.nome, "Recepção"); assert.strictEqual(volta.cfg.quadrants[0].links[0].title, "Boas-vindas");
+  assert.strictEqual((await pedir(H, "/api/dashboards/uid/noc9", comChave2)).status, 200);          // proxy de usuario volta sozinho
+  await op(`/api/conta/proxies/${px.id}`, {method: "DELETE"});
+  assert.strictEqual((await pedir(H, "/api/dashboards/uid/noc9", comChave2)).status, 421);
   // salas e PIN foram removidos (sincronismo agora e pela conta)
   for (const r of ["/api/sala/AAAAAAAAAAAAAAAAAAAAAA", "/api/pin/AAAAAAAAAAAAAAAAAAAAAA"]) assert.notStrictEqual((await fetch(url(r))).status, 200, r);
   console.log("ok: todos os testes passaram");

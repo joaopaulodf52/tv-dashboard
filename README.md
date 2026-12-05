@@ -196,6 +196,30 @@ PROXY_1_HOST=grafana-tv.interno.gov.br              # com https: host no NPM int
 - `PROXY_N_TIPO=generico` (padrão para destinos sem "grafana" no nome): repassa tudo, retira `X-Frame-Options`/`frame-ancestors`, ajusta cookies (`Domain`, `Secure`, `SameSite`) e redirecionamentos, repassa WebSocket; sem guarda de leitura.
 - Certificado do destino por CA interna ou ICP-Brasil: `PROXY_CA=/certs/ca.pem`. `PROXY_INSEGURO=1` só para teste.
 
+### Proxies dos usuários (configurados no painel)
+
+Além dos proxies do `.env` (do administrador, iguais para todos), cada conta **autorizada** pode criar os seus pela tela, na janela **Sua conta → Proxies de dashboards**: nome, endereço do sistema, tipo (Grafana ou outro), token de leitura, dashboards liberados, outros endereços do mesmo sistema e modo TV. Só as TVs conectadas à conta do dono usam esses proxies; nos itens, cadastra-se o link normal do sistema.
+
+**Administrador (`.env`):**
+
+| Variável | Exemplo | Para quê |
+|---|---|---|
+| `PROXY_USUARIOS_URL` | `https://{nome}.tv.exemplo.gov.br` | endereço de cada proxy. Precisa de DNS curinga `*.tv.exemplo.gov.br` apontando para o painel e, no proxy reverso, um host curinga com certificado curinga → `tv-painel:3100` (`PROXY_PORTA`) |
+| `PROXY_USUARIOS_DESTINOS` | `10.10.0.25,10.20.0.0/16,*.exemplo.gov.br` | **únicos** destinos que os usuários podem usar (IPs, redes, nomes; `*.` vale para subdomínios). Vazio = recurso desligado |
+| `CONTAS_ADMIN` | `joao.silva,maria` | administradores: na janela **Administração** marcam quais contas podem criar proxies (administrador sempre pode) |
+
+**Segurança:**
+
+- **Destino:** só o que está em `PROXY_USUARIOS_DESTINOS`. Loopback, `0.0.0.0`, link-local (inclui `169.254.169.254`, metadados de nuvem) e multicast nunca. A lista é conferida no cadastro **e na resolução DNS de cada conexão**: um nome liberado que passe a apontar para outro lugar é recusado (`EDESTINO`).
+- **Acesso:** cada proxy tem uma chave secreta (192 bits). O painel abre o proxy por `/__gti/entrar?k=<chave>`, que grava a chave em cookie `HttpOnly` do endereço do proxy e volta ao caminho pedido (sem redirecionamento para fora). Sem a chave: 403. **Gerar nova chave** corta as TVs e links antigos; as TVs da conta recebem a nova em até 1 minuto.
+- **Grafana:** a mesma guarda somente leitura dos proxies do `.env` (só o que um dashboard em kiosk usa) e a lista de dashboards do usuário. O token fica só no servidor (`dados/contas/<id>/proxies.json`) e nunca volta para o navegador.
+- **Autorização:** retirar a autorização desliga os proxies da conta na hora (ficam guardados). No máximo 10 proxies por conta; o nome é único entre todos e alguns são reservados (`painel`, `www`, `api`, `admin`…).
+
+**http ou https:** a chave vai em cookie carregado dentro do iframe do painel.
+
+- **Proxies em https:** o cookie vai como `SameSite=None; Secure; Partitioned` e funciona com o painel em qualquer endereço.
+- **Proxies em http:** o navegador só aceita o cookie se o painel estiver **no mesmo site**. Abra o painel por `http://painel.tv.exemplo.gov.br:<porta>` (o nome `painel` é reservado para isso), e não pelo IP. O painel avisa quando isso não acontece.
+
 ## API
 
 | Rota | O que faz |
@@ -203,6 +227,8 @@ PROXY_1_HOST=grafana-tv.interno.gov.br              # com https: host no NPM int
 | `GET /api/info` | `{"versao": "<hash>", "proxies": [{"destino", "porta", "publico", "login"}], "contas": true}`: versão do código, proxies configurados (sem token) e se as contas estão ligadas |
 | `GET /health` | `{"ok": true, "versao": "<hash>"}` |
 | `GET /tv` | a mesma página (endereço antigo das TVs, continua funcionando) |
+| `GET /api/conta/proxies`, `POST`, `PUT`/`DELETE /api/conta/proxies/<id>` | proxies da conta (escrita só para contas autorizadas; o token nunca é devolvido) |
+| `GET /api/admin/usuarios`, `PUT /api/admin/usuarios/<login>` | administração: `{"podeProxy": true}` |
 | `GET /api/proxies` | saúde e contadores de cada proxy (online, latência, último erro, requisições, erros, bloqueados, cache) — nunca o token |
 
 As rotas das contas estão em [Contas](#contas-painéis-guardados-no-servidor-opcional).

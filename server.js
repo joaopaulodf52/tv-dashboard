@@ -68,7 +68,8 @@ const ipCliente = req => PROXY.ipCliente(req, CFG_PROXY.confiar);
 
 // ---------- contas de usuario (opcionais): paineis com nome e midia guardados no servidor (contas.js) ----------
 const DADOS = process.env.DADOS_DIR || path.join(__dirname, "dados");
-const CONTAS = require("./contas").criar(DADOS);
+const proxies = PROXY.iniciar(CFG_PROXY);   // antes das contas: elas ligam os proxies de usuario guardados
+const CONTAS = require("./contas").criar(DADOS, console.log, {proxies: proxies.usuarios || null});
 
 // versao vista pelas TVs: codigo + configuracao dos proxies. Mudou o .env (ex.: porta do proxy), as TVs
 // em exibicao se recarregam sozinhas e passam a usar o endereco novo.
@@ -77,9 +78,9 @@ const servidor = http.createServer((req, res) => {
   let rota;
   try { rota = decodeURIComponent(new URL(req.url, "http://x").pathname); } catch { return json(res, 400, {erro: "url invalida"}); }
   if (rota === "/health") return json(res, 200, {ok: true, versao: VERSAO});
-  if (rota === "/api/info" && req.method === "GET") return json(res, 200, {versao: VERSAO_INFO, proxies: PROXIES, contas: CONTAS.ativo()});
+  if (rota === "/api/info" && req.method === "GET") return json(res, 200, {versao: VERSAO_INFO, proxies: PROXIES, contas: CONTAS.ativo(), proxyUsuarios: proxies.usuarios ? proxies.usuarios.modelo : null});
   if (rota === "/api/proxies" && req.method === "GET") return json(res, 200, PROXY.estados(CFG_PROXY, proxies));   // saude dos proxies (sem token)
-  if (/^\/api\/(conta|paineis|midia)(\/|$)/.test(rota)) { CONTAS.rota(req, res, rota, ipCliente(req)); return; }
+  if (/^\/api\/(conta|paineis|midia|admin)(\/|$)/.test(rota)) { CONTAS.rota(req, res, rota, ipCliente(req)); return; }
   if (req.method !== "GET" && req.method !== "HEAD") return json(res, 405, {erro: "metodo nao permitido"});
   const alvo = rota === "/" || rota === "/tv" ? "/index.html" : path.posix.normalize(rota);  // /tv: links antigos de TV abrem o painel
   if (alvo.includes("..")) return json(res, 403, {erro: "proibido"});
@@ -87,7 +88,6 @@ const servidor = http.createServer((req, res) => {
 });
 servidor.keepAliveTimeout = 65e3;   // maior que o keep-alive do proxy reverso (evita 502 esporadico em conexao reaproveitada)
 servidor.listen(PORT, () => console.log(`gti-uit na porta ${PORT} (contas ${CONTAS.ativo() ? "em " + DADOS : "desligadas: sem pasta de dados gravavel"})`));
-const proxies = PROXY.iniciar(CFG_PROXY);
 
 // docker stop: fecha as conexoes SSE dos paineis (as TVs reconectam sozinhas) e sai na hora, sem esperar os 10 s do SIGKILL
 function encerrar(sinal) {
