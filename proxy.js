@@ -270,6 +270,7 @@ function origemDoPedido(req, site) {
 
 // CSS do modo TV: o rodape "Powered by Grafana" do kiosk (no Grafana livre nao ha opcao para tira-lo)
 const CSS_TV = '<style id="gti-uit-tv">[data-testid="public-dashboard-footer"],a[href*="src=grafananet"]{display:none!important}</style>';
+const MAX_HTML = 4 * 1024 * 1024;   // pagina maior que isto (nao e a do Grafana) passa sem o CSS, sem ficar inteira na memoria
 
 // ---------- pagina de espera: o sistema caiu, a TV tenta de novo sozinha ----------
 function paginaEspera(site, motivo) {
@@ -372,17 +373,23 @@ function iniciar(cfg = lerConfig(), log = console.log) {
       const h = cabecalhosVolta(r.headers, s, origem, seguro);
       // pagina do Grafana: injeta o CSS que esconde o "Powered by Grafana" (o pedido foi sem compressao)
       if (s.semLogo && pagina && /text\/html/.test(r.headers["content-type"] || "") && !r.headers["content-encoding"]) {
-        const partes = [];
-        r.on("data", c => partes.push(c));
-        r.on("end", () => {
+        const partes = []; let n = 0;
+        const juntar = c => {
+          n += c.length; partes.push(c);
+          if (n <= MAX_HTML) return;
+          r.off("data", juntar); r.off("end", fim);   // grande demais: entrega como veio, sem o CSS
+          res.writeHead(r.statusCode, r.statusMessage, h); res.write(Buffer.concat(partes)); r.pipe(res);
+        };
+        const fim = () => {
           const html = Buffer.concat(partes).toString("utf8").replace(/<\/head>/i, CSS_TV + "</head>");
           delete h["content-length"]; h["content-length"] = Buffer.byteLength(html);
           res.writeHead(r.statusCode, r.statusMessage, h); res.end(html);
-        });
+        };
+        r.on("data", juntar); r.on("end", fim);
         return;
       }
       res.writeHead(r.statusCode, r.statusMessage, h);
-      if (chave && r.statusCode === 200 && !/no-store|private/.test(r.headers["cache-control"] || "")) {
+      if (chave && r.statusCode === 200 && !r.headers["set-cookie"] && !/no-store|private/.test(r.headers["cache-control"] || "")) {
         // guarda so o que cabe no cache (ate 1/8 dele): resposta maior para de ser copiada na hora, em vez de ficar
         // inteira na memoria para depois ser descartada
         const partes = [], max = cache.maxItem; let n = 0;
@@ -393,6 +400,8 @@ function iniciar(cfg = lerConfig(), log = console.log) {
       r.pipe(res);
     });
     ida.setTimeout(120e3, () => ida.destroy(new Error("tempo esgotado")));
+    // TV fechou a aba / trocou de item no meio da resposta: cancela no destino (o socket nao fica preso no agente)
+    res.on("close", () => { if (!res.writableFinished) ida.destroy(); });
     ida.on("error", e => {
       s.estado.erros++; s.estado.ultimo_erro = `${new Date().toISOString()} ${e.code || e.message}`;
       log(`proxy ${s.host || s.porta} -> ${s.destino}: ${e.code || e.message}`);
@@ -413,16 +422,21 @@ function iniciar(cfg = lerConfig(), log = console.log) {
     h.connection = "Upgrade"; h.upgrade = req.headers.upgrade;
     const ida = s.mod.request({protocol: s.alvo.protocol, hostname: s.alvo.hostname, port: s.alvo.port || undefined,
       method: req.method, path: req.url, headers: h, agent: false, ...opTls(s), ...opRede(s)});
+    // o http.Server tira o tratador de erro do socket no upgrade: sem este, a TV caindo no meio do aperto de mao
+    // (Grafana demorando) virava excecao nao tratada e derrubava o painel inteiro
+    sock.on("error", () => ida.destroy()); sock.on("close", () => ida.destroy());
+    ida.setTimeout(30e3, () => ida.destroy(new Error("tempo esgotado")));
     ida.on("upgrade", (r, s2, cabeca2) => {
+      ida.setTimeout(0);
       const linhas = [`HTTP/1.1 ${r.statusCode} ${r.statusMessage}`];
       for (const [k, v] of Object.entries(r.headers)) for (const x of [].concat(v)) linhas.push(`${k}: ${x}`);
       sock.write(linhas.join("\r\n") + "\r\n\r\n");
       if (cabeca2 && cabeca2.length) sock.write(cabeca2);
       if (cabeca && cabeca.length) s2.write(cabeca);
       s2.pipe(sock).pipe(s2);
-      s2.on("error", () => sock.destroy()); sock.on("error", () => s2.destroy());
+      s2.on("error", () => sock.destroy()); sock.on("error", () => s2.destroy()); sock.on("close", () => s2.destroy());
     });
-    ida.on("response", r => sock.end(`HTTP/1.1 ${r.statusCode} ${r.statusMessage}\r\n\r\n`));
+    ida.on("response", r => { r.resume(); sock.end(`HTTP/1.1 ${r.statusCode} ${r.statusMessage}\r\n\r\n`); });
     ida.on("error", () => sock.destroy());
     ida.end();
   }
@@ -468,12 +482,16 @@ function iniciar(cfg = lerConfig(), log = console.log) {
     modelo: `${us.esquema}://{nome}.${us.dominio}${us.porta}`,
     publico: nome => `${us.esquema}://${nome}.${us.dominio}${us.porta}`,
     validar: texto => validarDestino(texto, us),
+    livre: nome => !cfg.sites.some(x => x.host === `${nome}.${us.dominio}`),
     // d: {nome, destino, tipo, token, dashboards, enderecos, kiosk, autofit, semLogo, chave} ou null (desliga)
     definir(id, d) {
       for (const [h, s] of dinamicos) if (s.id === id) { dinamicos.delete(h); s.agente.destroy(); }
       if (!d) return;
       const alvo = new URL(d.destino), host = `${d.nome}.${us.dominio}`;
-      if (cfg.sites.some(x => x.host === host)) return;   // nome de um proxy do administrador
+      if (!this.livre(d.nome)) return;   // nome de um proxy do administrador
+      // a lista do administrador pode ter mudado desde o cadastro: IP fora dela nao liga (nome e conferido a cada conexao)
+      const ip = alvo.hostname.replace(/^\[|\]$/g, "");
+      if (net.isIP(ip) && !destinoPermitido(ip, ip, us)) { log(`proxy de usuario ${d.nome}: ${alvo.origin} fora de PROXY_USUARIOS_DESTINOS, desligado`); return; }
       const tipo = d.tipo === "grafana" ? "grafana" : "generico";
       const s = {id, n: "u:" + id, destino: alvo.origin, alvo, porta: null, host, publico: this.publico(d.nome), tipo, arqToken: "",
                  tokenFixo: d.token || "", enderecos: [alvo.origin, ...(d.enderecos || [])], dashboards: d.dashboards || [],

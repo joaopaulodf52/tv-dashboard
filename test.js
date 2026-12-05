@@ -5,6 +5,7 @@ const fs = require("fs");
 const path = require("path");
 
 const http = require("http");
+const net = require("net");
 const os = require("os");
 const PORT = 39000 + Math.floor(Math.random() * 1000), ALVO = PORT + 1000, PPORTA = PORT + 2000;
 const DADOS = fs.mkdtempSync(path.join(os.tmpdir(), "painel-"));
@@ -19,7 +20,7 @@ const alvo = http.createServer((req, res) => {
 }).listen(ALVO);
 // "Grafana" de mentira: health, dashboard, API nova de dashboard, consulta e arquivo estatico com hash
 const GRAF = PORT + 3000, HPORTA = PORT + 4000, DESLIGADO = PORT + 5000;
-let estaticos = 0;
+let estaticos = 0, comCookie = 0;
 const grafana = http.createServer((req, res) => {
   const u = new URL(req.url, "http://x"), auth = req.headers.authorization || null;
   if (u.pathname === "/api/health") { res.writeHead(200, {"Content-Type": "application/json"}); return res.end('{"database":"ok"}'); }
@@ -28,10 +29,12 @@ const grafana = http.createServer((req, res) => {
     res.writeHead(200, {"Content-Type": "text/html; charset=utf-8", "X-Frame-Options": "deny"});
     return res.end(`<html><head><title>g</title></head><body data-ae="${req.headers["accept-encoding"] || ""}">${u.pathname}${u.search}</body></html>`);
   }
+  if (u.pathname === "/public/build/sessao.js") { comCookie++; res.writeHead(200, {"Content-Type": "text/javascript", "Set-Cookie": "grafana_session=s1; Path=/"}); return res.end("/*s*/"); }
   if (u.pathname.startsWith("/public/build/")) { estaticos++; res.writeHead(200, {"Content-Type": "text/javascript", "Cache-Control": "public, max-age=31536000"}); return res.end("/*js*/"); }
   res.writeHead(200, {"Content-Type": "application/json", "X-Frame-Options": "deny"});
   res.end(JSON.stringify({caminho: u.pathname, busca: u.search, auth}));
 }).listen(GRAF);
+grafana.on("upgrade", () => {});   // WebSocket que nunca responde (Grafana travado)
 const TOKEN_ARQ = path.join(DADOS, "token-grafana");
 fs.writeFileSync(TOKEN_ARQ, "glsa_primeiro\n");
 // proxies de usuario: o "Grafana" de mentira pelo IP da maquina (127.0.0.1 e sempre bloqueado para usuarios)
@@ -41,6 +44,7 @@ const ENV = {...process.env, PORT, DADOS_DIR: DADOS, CONTAS_MIDIA_MB: "1", CONTA
              PROXY_2_DESTINO: `http://127.0.0.1:${GRAF}`, PROXY_2_TIPO: "grafana", PROXY_2_HOST: "grafana-tv.teste", PROXY_2_ENDERECOS: "https://grafana.exemplo.gov.br",
              PROXY_2_TOKEN_ARQUIVO: TOKEN_ARQ, PROXY_2_DASHBOARDS: "noc1,noc2",
              PROXY_3_DESTINO: `http://127.0.0.1:${DESLIGADO}`, PROXY_3_TIPO: "grafana", PROXY_3_HOST: "grafana-off.teste", PROXY_PORTA: HPORTA,
+             PROXY_4_DESTINO: `http://127.0.0.1:${ALVO}`, PROXY_4_HOST: "fixo.tv.teste",
              PROXY_1_TOKEN: "segredo-do-servidor", PROXY_PERMITIR: "127.0.0.0/8,::1/128"};
 let srv = spawn(process.execPath, [path.join(__dirname, "server.js")], {env: ENV, stdio: "inherit"});
 const url = p => `http://127.0.0.1:${PORT}${p}`;
@@ -195,6 +199,15 @@ const U = require("./public/util.js");
   assert.strictEqual((await G("/api/public/dashboards/e2d941203f4b4afda3e13cca3f31e77a/panels/4/query", {method: "POST", body: "{}"})).status, 200);
   assert.strictEqual((await G("/api/public/dashboards/e2d941203f4b4afda3e13cca3f31e77a", {method: "DELETE"})).status, 403);
   assert.strictEqual((await (await G("/api/public/dashboards/e2d941203f4b4afda3e13cca3f31e77a")).json()).auth, null);   // publico: sem o token
+  // TV que cai no meio do aperto de mao do WebSocket (Grafana demorando) nao derruba o painel
+  await new Promise(ok => { const so = net.connect(HPORTA, "127.0.0.1", () => {
+    so.write("GET /api/live/ws HTTP/1.1\r\nHost: grafana-tv.teste\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n");
+    setTimeout(() => { so.resetAndDestroy(); ok(); }, 200); }); so.on("error", () => {}); });
+  await new Promise(r => setTimeout(r, 300));
+  assert.strictEqual((await fetch(url("/health"))).status, 200);
+  // arquivo estatico que cria sessao (Set-Cookie) nao vai para o cache compartilhado (a sessao iria para todas as TVs)
+  await G("/public/build/sessao.js"); const sc2 = await G("/public/build/sessao.js");
+  assert.strictEqual(comCookie, 2); assert.strictEqual(sc2.headers.get("x-proxy-cache"), null);
   const zbx = await G("/api/datasources/uid/zbx01/resources/zabbix-api", {method: "POST", body: "{}"});              // plugin Zabbix
   assert.strictEqual(zbx.status, 200); assert.match((await zbx.json()).auth, /^Bearer glsa_/);
   assert.strictEqual((await G("/api/datasources/uid/zbx01", {method: "DELETE"})).status, 403);
@@ -343,6 +356,7 @@ const U = require("./public/util.js");
   for (const d of [`http://127.0.0.1:${GRAF}`, "http://169.254.169.254", "http://10.99.0.1:3000", "ftp://x", `http://u:p@${IPL}`])
     assert.strictEqual((await novoPx(op, {...pxBase, destino: d})).status, 400, d);
   assert.strictEqual((await novoPx(op, {...pxBase, nome: "admin"})).status, 400);                  // nome reservado
+  assert.strictEqual((await novoPx(op, {...pxBase, nome: "fixo"})).status, 400);                   // nome de um proxy do .env (fixo.tv.teste)
   const cri = await novoPx(op, pxBase); assert.strictEqual(cri.status, 201);
   const px = await cri.json();
   assert.strictEqual(px.publico, `http://noc-op.tv.teste:${HPORTA}`); assert.strictEqual(px.temToken, true); assert.strictEqual(px.token, undefined);
@@ -380,12 +394,61 @@ const U = require("./public/util.js");
   assert.strictEqual((await op(`/api/conta/proxies/${px.id}`, {method: "PUT", body: "{}"})).status, 403);
   await adm("/api/admin/usuarios/operador", {method: "PUT", body: JSON.stringify({podeProxy: true})});
   assert.strictEqual((await pedir(H, "/api/dashboards/uid/noc9", comChave2)).status, 200);
+  // dois proxies criados ao mesmo tempo (a validacao espera o DNS): nenhum apaga o outro do arquivo
+  const par = await Promise.all(["par-a", "par-b"].map(n => novoPx(op, {...pxBase, nome: n, destino: `http://${IPL}:${GRAF}`})));
+  assert.deepStrictEqual(par.map(r => r.status), [201, 201]);
+  const lp = (await (await op("/api/conta/proxies")).json()).proxies;
+  assert.deepStrictEqual(lp.map(p => p.nome).sort(), ["noc-op", "par-a", "par-b"]);
+  for (const p of lp.filter(x => x.nome.startsWith("par-"))) assert.strictEqual((await op(`/api/conta/proxies/${p.id}`, {method: "DELETE"})).status, 200);
+
+  // ---------- concorrencia e administracao de contas ----------
+  const reg2 = (login, senha, ip) => anon("/api/conta/registrar", {method: "POST", headers: {"X-Forwarded-For": ip}, body: JSON.stringify({login, senha})});
+  // dois cadastros simultaneos do mesmo login: um so ganha (antes o segundo sobrescrevia a conta do primeiro)
+  const dup = await Promise.all([1, 2].map(k => reg2("duplo", "senha-dupla-" + k, "10.9.9." + k)));
+  assert.deepStrictEqual(dup.map(r => r.status).sort(), [201, 409]);
+  const dcCk = pegaCookie(dup.find(r => r.status === 201)), dc = conta(dcCk);
+  // painéis criados ao mesmo tempo: todos ficam (antes cada um gravava a lista lida antes do corpo chegar)
+  await Promise.all(["A", "B", "C", "D"].map(n => dc("/api/paineis", {method: "POST", body: JSON.stringify({nome: n, cfg: {layout: 1}})})));
+  assert.deepStrictEqual((await (await dc("/api/paineis")).json()).paineis.map(p => p.nome), ["A", "B", "C", "D"]);
+  // X-Nome mal codificado nao vira erro interno; Range vazio entrega o arquivo inteiro
+  const xn = await dc("/api/midia/a.png", {method: "PUT", headers: {"Content-Type": "application/octet-stream", "X-Nome": "%E0%A4%A"}, body: Buffer.from("png")});
+  assert.strictEqual(xn.status, 201);
+  assert.strictEqual((await fetch(url("/" + (await xn.json()).url), {headers: {Cookie: dcCk, Range: "bytes="}})).status, 200);
+  // administrador cria conta com senha temporaria
+  assert.strictEqual((await op("/api/admin/usuarios", {method: "POST", body: JSON.stringify({login: "tv.hall"})})).status, 403);
+  const cr = await adm("/api/admin/usuarios", {method: "POST", body: JSON.stringify({login: "tv.hall"})});
+  assert.strictEqual(cr.status, 201); const tmp1 = (await cr.json()).senha; assert.ok(tmp1.length >= 12);
+  const hallCk = pegaCookie(await anon("/api/conta/entrar", {method: "POST", body: JSON.stringify({login: "tv.hall", senha: tmp1})})), hall = conta(hallCk);
+  assert.strictEqual((await (await hall("/api/conta")).json()).senhaTemporaria, true);
+  const ph = await (await hall("/api/paineis", {method: "POST", body: JSON.stringify({nome: "Hall", cfg: {layout: 1}})})).json();
+  const abH = new AbortController(), lh = (await fetch(url(`/api/paineis/${ph.id}/eventos`), {headers: {Cookie: hallCk}, signal: abH.signal})).body.getReader();
+  await lh.read();
+  // nova senha: sessoes da conta caem, inclusive o SSE de quem estava exibindo
+  const ns = await (await adm("/api/admin/usuarios/tv.hall", {method: "PUT", body: JSON.stringify({novaSenha: true})})).json();
+  assert.ok(ns.senha && ns.senha !== tmp1);
+  assert.strictEqual((await hall("/api/conta")).status, 401);
+  assert.strictEqual((await lh.read()).done, true); abH.abort();
+  const hall2 = conta(pegaCookie(await anon("/api/conta/entrar", {method: "POST", body: JSON.stringify({login: "tv.hall", senha: ns.senha})})));
+  assert.strictEqual((await hall2("/api/conta/senha", {method: "POST", body: JSON.stringify({atual: ns.senha, nova: "senha-do-hall-1"})})).status, 200);
+  assert.strictEqual((await (await hall2("/api/conta")).json()).senhaTemporaria, false);
+  // apagar conta: administrador nao; os dados somem; recriar o login nao devolve a sessao antiga
+  assert.strictEqual((await adm("/api/admin/usuarios/admin.ti", {method: "DELETE"})).status, 400);
+  const pastas = () => fs.readdirSync(path.join(DADOS, "contas")).filter(d => fs.statSync(path.join(DADOS, "contas", d)).isDirectory()).length;
+  const antesDel = pastas();
+  assert.strictEqual((await adm("/api/admin/usuarios/tv.hall", {method: "DELETE"})).status, 200);
+  assert.strictEqual(pastas(), antesDel - 1); assert.strictEqual((await hall2("/api/conta")).status, 401);
+  await adm("/api/admin/usuarios", {method: "POST", body: JSON.stringify({login: "tv.hall"})});
+  assert.strictEqual((await hall2("/api/conta")).status, 401);
 
   // ---------- dados das contas em disco: paineis e sessoes sobrevivem ao reinicio do servidor ----------
   const rec = conta(outro);
   const pr = await (await rec("/api/paineis", {method: "POST", body: JSON.stringify({nome: "Recepção", cfg: {layout: 1, quadrants: [{links: [{title: "Boas-vindas", url: "midia/codevasf-logo.svg", duration: 20}]}]}})})).json();
   srv.kill(); await new Promise(r => srv.once("exit", r));
-  srv = spawn(process.execPath, [path.join(__dirname, "server.js")], {env: ENV, stdio: "inherit"}); await esperar();
+  srv = spawn(process.execPath, [path.join(__dirname, "server.js")], {env: {...ENV, CONTAS_CADASTRO: "fechado"}, stdio: "inherit"}); await esperar();
+  // cadastro fechado: so o administrador cria contas (os logins de CONTAS_ADMIN ainda podem se cadastrar)
+  assert.strictEqual((await (await fetch(url("/api/info"))).json()).cadastro, false);
+  assert.strictEqual((await reg2("visitante", "senha-visita-1", "10.9.8.1")).status, 403);
+  assert.strictEqual((await reg2("admin.ti", "senha-admin-1", "10.9.8.2")).status, 409);   // passou do fechado: ja existe
   const volta = await (await rec(`/api/paineis/${pr.id}`)).json();         // mesma sessao (cookie) depois do reinicio
   assert.strictEqual(volta.nome, "Recepção"); assert.strictEqual(volta.cfg.quadrants[0].links[0].title, "Boas-vindas");
   assert.strictEqual((await pedir(H, "/api/dashboards/uid/noc9", comChave2)).status, 200);          // proxy de usuario volta sozinho

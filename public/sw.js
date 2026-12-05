@@ -25,7 +25,11 @@ self.addEventListener("fetch", e => {
     const cache = await caches.open(CACHE);
     try {
       const r = await comPrazo(fetch(req), 4000);
-      if (r.ok) cache.put(chave, r.clone()).catch(() => {});
+      if (r.ok) cache.put(chave, r.clone()).then(() => {
+        // .js versionado (?v=<hash>): a copia da versao anterior sai, senao cada deploy deixava mais uma na TV
+        if (pagina || !u.searchParams.has("v")) return;
+        return cache.keys().then(ks => Promise.all(ks.filter(k => { const x = new URL(k.url); return x.pathname === u.pathname && x.search !== u.search; }).map(k => cache.delete(k))));
+      }).catch(() => {});
       return r;
     } catch {
       const guardado = await cache.match(chave, {ignoreSearch: !pagina && u.pathname.endsWith(".js")});

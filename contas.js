@@ -35,6 +35,9 @@ const RESERVADOS = new Set(["www", "api", "admin", "painel", "proxy", "mail", "s
 function criar(dadosDir, log = console.log, opcoes = {}) {
   const PX = opcoes.proxies || null;
   const ADMINS = new Set(String(opcoes.admins ?? process.env.CONTAS_ADMIN ?? "").split(",").map(s => s.trim().toLowerCase()).filter(Boolean));
+  // CONTAS_CADASTRO=fechado: so o administrador cria contas (os logins de CONTAS_ADMIN ainda podem se cadastrar: e assim
+  // que o primeiro administrador entra). Painel exposto na internet: feche, senao qualquer um cria conta e envia midia.
+  const CADASTRO = String(opcoes.cadastro ?? process.env.CONTAS_CADASTRO ?? "aberto").trim().toLowerCase() !== "fechado";
   const BASE = path.join(dadosDir, "contas");
   let ativo = false;
   try { fs.mkdirSync(BASE, {recursive: true}); fs.accessSync(BASE, fs.constants.W_OK); ativo = true; }
@@ -52,7 +55,7 @@ function criar(dadosDir, log = console.log, opcoes = {}) {
   let sesSujo = false;
   setInterval(() => { if (sesSujo && ativo) { sesSujo = false; gravar(ARQ_SES, sessoes); } }, 30e3).unref();
   // sessoes vencidas (180 dias) saem do arquivo: sem isto ele cresce para sempre (cada login de TV cria uma)
-  const limparSessoes = () => { const t = agora(); for (const [h, x] of Object.entries(sessoes)) if (t - x.criado > SESSAO_DIAS * 864e5 || !usuarios[x.login]) { delete sessoes[h]; sesSujo = true; } };
+  const limparSessoes = () => { const t = agora(); for (const [h, x] of Object.entries(sessoes)) if (t - x.criado > SESSAO_DIAS * 864e5 || usuarios[x.login]?.id !== x.id) { delete sessoes[h]; sesSujo = true; } };
   if (ativo) { limparSessoes(); setInterval(limparSessoes, 3600e3).unref(); }
 
   // ---------- limites de tentativas (por IP e por login) ----------
@@ -73,7 +76,7 @@ function criar(dadosDir, log = console.log, opcoes = {}) {
   function sessao(req) {
     const tk = lerCookie(req); if (!tk) return null;
     const s = sessoes[hash(tk)];
-    if (!s || agora() - s.criado > SESSAO_DIAS * 864e5 || !usuarios[s.login]) return null;
+    if (!s || agora() - s.criado > SESSAO_DIAS * 864e5 || usuarios[s.login]?.id !== s.id) return null;
     if (agora() - s.visto > 3600e3) { s.visto = agora(); sesSujo = true; }
     return s;
   }
@@ -108,6 +111,25 @@ function criar(dadosDir, log = console.log, opcoes = {}) {
   const resumo = p => Object.entries(p).map(([pid, x]) => ({id: pid, nome: x.nome, atualizado: x.t})).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
   const ouvintes = new Map();   // `${uid}/${pid}` -> Set<res>
   function avisar(uid, pid, dados) { for (const o of ouvintes.get(`${uid}/${pid}`) || []) o.write(`data: ${JSON.stringify(dados)}\n\n`); }
+  // fecha o SSE das sessoes que deixaram de valer (troca de senha, senha redefinida, conta apagada)
+  const fecharOuvintes = uid => { for (const [k, l] of ouvintes) if (k.startsWith(uid + "/")) for (const o of l) if (!sessoes[o.sessao]) o.end(); };
+  const encerrarSessoes = (uid, manter = null) => { for (const [h, x] of Object.entries(sessoes)) if (x.id === uid && h !== manter) delete sessoes[h]; gravar(ARQ_SES, sessoes); fecharOuvintes(uid); };
+  const senhaNova = () => crypto.randomBytes(9).toString("base64url");   // 12 caracteres, para o administrador repassar
+  async function definirSenha(u, senha, temporaria) {
+    const sal = crypto.randomBytes(16);
+    Object.assign(u, {sal: sal.toString("base64"), chave: (await scrypt(senha, sal)).toString("base64")});
+    if (temporaria) u.senhaTemporaria = true; else delete u.senhaTemporaria;
+    gravar(ARQ_US, usuarios);
+  }
+  async function novaConta(login, senha, temporaria) {
+    const sal = crypto.randomBytes(16), chave = (await scrypt(senha, sal)).toString("base64");
+    // conferido de novo depois do scrypt (assincrono): dois cadastros simultaneos do mesmo login nao se sobrescrevem
+    if (usuarios[login]) throw Object.assign(new Error("este usuário já existe"), {st: 409});
+    if (Object.keys(usuarios).length >= LIM.contas) throw Object.assign(new Error("limite de contas do servidor atingido"), {st: 507});
+    const u = {id: crypto.randomBytes(12).toString("base64url"), login, sal: sal.toString("base64"), chave, criado: agora(), ...(temporaria ? {senhaTemporaria: true} : {})};
+    usuarios[login] = u; gravar(ARQ_US, usuarios);
+    return u;
+  }
   const nomeValido = n => String(n || "").trim().replace(/\s+/g, " ").slice(0, 60);
 
   // ---------- proxies de dashboards do usuario (so contas autorizadas pelo administrador) ----------
@@ -121,9 +143,13 @@ function criar(dadosDir, log = console.log, opcoes = {}) {
   if (ativo) for (const u of Object.values(usuarios)) for (const [pid, p] of Object.entries(lerProxies(u.id))) {
     nomesProxy.set(p.nome, `${u.id}/${pid}`); ligar(u.id, pid, p, podeProxy(u));
   }
-  const vistaProxy = (uid, pid, p, ligado) => ({id: pid, nome: p.nome, publico: PX ? PX.publico(p.nome) : null, destino: p.destino, tipo: p.tipo,
-    dashboards: p.dashboards, enderecos: p.enderecos, kiosk: p.kiosk, autofit: p.autofit, semLogo: p.semLogo, temToken: !!p.token,
-    chave: p.chave, ativo: !!(PX && ligado), estado: PX && ligado ? PX.estado(`${uid}/${pid}`) : null, t: p.t});
+  const vistaProxy = (uid, pid, p, ligado) => {
+    const estado = PX && ligado ? PX.estado(`${uid}/${pid}`) : null;
+    return {id: pid, nome: p.nome, publico: PX ? PX.publico(p.nome) : null, destino: p.destino, tipo: p.tipo,
+      dashboards: p.dashboards, enderecos: p.enderecos, kiosk: p.kiosk, autofit: p.autofit, semLogo: p.semLogo, temToken: !!p.token,
+      chave: p.chave, ativo: !!estado, estado, t: p.t,
+      motivo: !PX ? "proxies desligados no servidor" : !ligado ? "sem autorização" : !estado ? "destino fora da lista do administrador" : null};
+  };
   // le e confere os campos do formulario; devolve {erro} ou o proxy (sem nome/chave)
   async function camposProxy(b, antigo = {}) {
     const p = {...antigo};
@@ -210,16 +236,15 @@ function criar(dadosDir, log = console.log, opcoes = {}) {
     try {
       // ----- conta -----
       if (caminho === "/api/conta/registrar" && req.method === "POST") {
-        if (estourou("reg:" + ip, 5, 3600e3)) return json(res, 429, {erro: "muitas contas criadas deste endereço; tente mais tarde"}), true;
         const b = await jsonCorpo(req, 4096), login = String(b.login || "").trim().toLowerCase(), senha = String(b.senha || "");
+        if (!CADASTRO && !ehAdmin(login)) return json(res, 403, {erro: "cadastro fechado: peça uma conta ao administrador"}), true;
+        if (estourou("reg:" + ip, 5, 3600e3)) return json(res, 429, {erro: "muitas contas criadas deste endereço; tente mais tarde"}), true;
         if (!LOGIN.test(login)) return json(res, 400, {erro: "usuário: 3 a 32 caracteres (letras minúsculas, números, ponto, hífen ou _)"}), true;
         if (senha.length < MIN_SENHA || senha.length > MAX_SENHA) return json(res, 400, {erro: `senha: no mínimo ${MIN_SENHA} caracteres`}), true;
         if (usuarios[login]) return json(res, 409, {erro: "este usuário já existe"}), true;
         if (Object.keys(usuarios).length >= LIM.contas) return json(res, 507, {erro: "limite de contas do servidor atingido"}), true;
         marcar("reg:" + ip);
-        const sal = crypto.randomBytes(16);
-        const u = {id: crypto.randomBytes(12).toString("base64url"), login, sal: sal.toString("base64"), chave: (await scrypt(senha, sal)).toString("base64"), criado: agora()};
-        usuarios[login] = u; gravar(ARQ_US, usuarios);
+        const u = await novaConta(login, senha, false);
         abrirSessao(res, req, u);
         log(`conta criada: ${login}`);
         return json(res, 201, {login, paineis: []}), true;
@@ -245,63 +270,84 @@ function criar(dadosDir, log = console.log, opcoes = {}) {
       }
       if (!s) return json(res, 401, {erro: "não está conectado"}), true;
       if (caminho === "/api/conta" && req.method === "GET") return json(res, 200, {login: s.login, paineis: resumo(lerPaineis(s.id)), midia_bytes: usoMidia(s.id), midia_limite: LIM.midiaUsuario,
-        admin: ehAdmin(s.login), podeProxy: !!PX && podeProxy(usuarios[s.login]), proxyModelo: PX ? PX.modelo : null}), true;
+        admin: ehAdmin(s.login), senhaTemporaria: !!usuarios[s.login].senhaTemporaria, podeProxy: !!PX && podeProxy(usuarios[s.login]), proxyModelo: PX ? PX.modelo : null}), true;
       // ----- proxies de dashboards da conta -----
       const mx = /^\/api\/conta\/proxies(?:\/([\w-]+))?$/.exec(caminho);
       if (mx) {
-        const u = usuarios[s.login], lista = lerProxies(s.id), pid = mx[1], ligado = podeProxy(u);
+        const u = usuarios[s.login], pid = mx[1], ligado = podeProxy(u);
         // listar vale para qualquer conta (a TV conectada usa os proxies do dono); mudar so com autorizacao
-        if (!pid && req.method === "GET") return json(res, 200, {proxies: Object.entries(lista).map(([k, p]) => vistaProxy(s.id, k, p, ligado))}), true;
+        if (!pid && req.method === "GET") return json(res, 200, {proxies: Object.entries(lerProxies(s.id)).map(([k, p]) => vistaProxy(s.id, k, p, ligado))}), true;
         if (!PX) return json(res, 503, {erro: "proxies de usuário desligados neste servidor (PROXY_USUARIOS_URL e PROXY_USUARIOS_DESTINOS)"}), true;
         if (!ligado) return json(res, 403, {erro: "sua conta não tem autorização para criar proxies: peça a um administrador"}), true;
-        const b = ["POST", "PUT"].includes(req.method) ? await jsonCorpo(req, 16384) : {};
+        if (!["POST", "PUT", "DELETE"].includes(req.method) || !!pid === (req.method === "POST")) return json(res, 405, {erro: "método não permitido"}), true;
         const nomeOk = n => {
           n = String(n || "").trim().toLowerCase();
           if (!NOME_PROXY.test(n) || RESERVADOS.has(n)) return {erro: "nome: letras minúsculas, números e hífen (até 32), vira o subdomínio do proxy"};
+          if (!PX.livre(n)) return {erro: "este nome é de um proxy do administrador: escolha outro"};
           return {n};
         };
-        if (!pid && req.method === "POST") {
+        // esperas (corpo, DNS do destino) antes de ler a lista: dois pedidos ao mesmo tempo nao apagam o que o outro gravou
+        const b = req.method === "DELETE" ? {} : await jsonCorpo(req, 16384);
+        if (req.method !== "DELETE" && (pid ? !lerProxies(s.id)[pid] : false)) return json(res, 404, {erro: "proxy não encontrado"}), true;
+        const nm = b.nome !== undefined || !pid ? nomeOk(b.nome) : null; if (nm && nm.erro) return json(res, 400, nm), true;
+        const campos = req.method === "DELETE" ? null : await camposProxy(b, pid ? lerProxies(s.id)[pid] : {});
+        if (campos && campos.erro) return json(res, 400, campos), true;
+        const lista = lerProxies(s.id), atual = pid && lista[pid];
+        if (pid && !atual) return json(res, 404, {erro: "proxy não encontrado"}), true;
+        const nomeUsado = n => nomesProxy.has(n) && nomesProxy.get(n) !== `${s.id}/${pid}`;
+        if (!pid) {
           if (Object.keys(lista).length >= 10) return json(res, 507, {erro: "no máximo 10 proxies por conta"}), true;
-          const nm = nomeOk(b.nome); if (nm.erro) return json(res, 400, nm), true;
-          if (nomesProxy.has(nm.n)) return json(res, 409, {erro: "este nome já está em uso: escolha outro"}), true;
-          const p = await camposProxy(b); if (p.erro) return json(res, 400, p), true;
+          if (nomeUsado(nm.n)) return json(res, 409, {erro: "este nome já está em uso: escolha outro"}), true;
           const novo = crypto.randomBytes(9).toString("base64url");
-          Object.assign(p, {nome: nm.n, chave: crypto.randomBytes(24).toString("base64url"), criado: agora(), t: agora()});
+          const p = Object.assign(campos, {nome: nm.n, chave: crypto.randomBytes(24).toString("base64url"), criado: agora(), t: agora()});
           lista[novo] = p; gravarProxies(s.id, lista); nomesProxy.set(p.nome, `${s.id}/${novo}`); ligar(s.id, novo, p, true);
           log(`proxy criado por ${s.login}: ${p.nome} -> ${p.destino}`);
           return json(res, 201, vistaProxy(s.id, novo, p, true)), true;
         }
-        const atual = pid && lista[pid];
-        if (!atual) return json(res, 404, {erro: "proxy não encontrado"}), true;
         if (req.method === "PUT") {
-          let nome = atual.nome;
-          if (b.nome !== undefined && b.nome !== atual.nome) {
-            const nm = nomeOk(b.nome); if (nm.erro) return json(res, 400, nm), true;
-            if (nomesProxy.has(nm.n)) return json(res, 409, {erro: "este nome já está em uso: escolha outro"}), true;
-            nome = nm.n;
-          }
-          const p = await camposProxy(b, atual); if (p.erro) return json(res, 400, p), true;
-          if (b.novaChave) p.chave = crypto.randomBytes(24).toString("base64url");   // corta TVs/links antigos
+          const nome = nm ? nm.n : atual.nome;
+          if (nomeUsado(nome)) return json(res, 409, {erro: "este nome já está em uso: escolha outro"}), true;
+          const p = Object.assign(campos, {nome, chave: b.novaChave ? crypto.randomBytes(24).toString("base64url") : atual.chave, t: agora()});   // nova chave corta TVs/links antigos
           nomesProxy.delete(atual.nome); nomesProxy.set(nome, `${s.id}/${pid}`);
-          Object.assign(p, {nome, t: agora()}); lista[pid] = p; gravarProxies(s.id, lista); ligar(s.id, pid, p, true);
+          lista[pid] = p; gravarProxies(s.id, lista); ligar(s.id, pid, p, true);
           return json(res, 200, vistaProxy(s.id, pid, p, true)), true;
         }
-        if (req.method === "DELETE") {
-          delete lista[pid]; gravarProxies(s.id, lista); nomesProxy.delete(atual.nome); ligar(s.id, pid, null, false);
-          return json(res, 200, {ok: true}), true;
-        }
-        return json(res, 405, {erro: "método não permitido"}), true;
+        delete lista[pid]; gravarProxies(s.id, lista); nomesProxy.delete(atual.nome); ligar(s.id, pid, null, false);
+        return json(res, 200, {ok: true}), true;
       }
       // ----- administracao: quem pode criar proxies -----
       const ma = /^\/api\/admin\/usuarios(?:\/([a-z0-9._-]+))?$/.exec(caminho);
       if (ma || caminho.startsWith("/api/admin")) {
         if (!ehAdmin(s.login)) return json(res, 403, {erro: "só administradores"}), true;
         if (ma && !ma[1] && req.method === "GET") return json(res, 200, {usuarios: Object.values(usuarios).sort((a, b) => a.login.localeCompare(b.login)).map(u => ({
-          login: u.login, criado: u.criado, admin: ehAdmin(u.login), podeProxy: podeProxy(u), proxies: Object.keys(lerProxies(u.id)).length,
+          login: u.login, criado: u.criado, admin: ehAdmin(u.login), podeProxy: podeProxy(u), senhaTemporaria: !!u.senhaTemporaria, proxies: Object.keys(lerProxies(u.id)).length,
           paineis: Object.keys(lerPaineis(u.id)).length, midia_bytes: usoMidia(u.id)}))}), true;
+        if (ma && !ma[1] && req.method === "POST") {   // cria a conta com senha temporaria (cadastro fechado)
+          const b = await jsonCorpo(req, 4096), login = String(b.login || "").trim().toLowerCase();
+          if (!LOGIN.test(login)) return json(res, 400, {erro: "usuário: 3 a 32 caracteres (letras minúsculas, números, ponto, hífen ou _)"}), true;
+          if (usuarios[login]) return json(res, 409, {erro: "este usuário já existe"}), true;
+          const senha = senhaNova(); await novaConta(login, senha, true);
+          log(`admin ${s.login}: conta ${login} criada`);
+          return json(res, 201, {login, senha}), true;
+        }
+        if (ma && ma[1] && req.method === "DELETE") {
+          const u = usuarios[ma[1]]; if (!u) return json(res, 404, {erro: "usuário não encontrado"}), true;
+          if (ehAdmin(u.login)) return json(res, 400, {erro: "administradores (CONTAS_ADMIN) não podem ser apagados por aqui"}), true;
+          for (const [pid, p] of Object.entries(lerProxies(u.id))) { ligar(u.id, pid, null, false); nomesProxy.delete(p.nome); }
+          delete usuarios[u.login]; gravar(ARQ_US, usuarios);
+          encerrarSessoes(u.id); uso.delete(u.id);
+          fs.rmSync(pastaUs(u.id), {recursive: true, force: true});   // paineis, proxies e midia
+          log(`admin ${s.login}: conta ${u.login} apagada`);
+          return json(res, 200, {ok: true}), true;
+        }
         if (ma && ma[1] && req.method === "PUT") {
           const u = usuarios[ma[1]]; if (!u) return json(res, 404, {erro: "usuário não encontrado"}), true;
           const b = await jsonCorpo(req, 4096);
+          if (b.novaSenha) {   // esqueceu a senha: o administrador gera uma temporaria e desconecta as TVs da conta
+            const senha = senhaNova(); await definirSenha(u, senha, true); encerrarSessoes(u.id);
+            log(`admin ${s.login}: nova senha para ${u.login}`);
+            return json(res, 200, {login: u.login, senha}), true;
+          }
           if (b.podeProxy !== undefined) {
             u.podeProxy = !!b.podeProxy; gravar(ARQ_US, usuarios);
             for (const [pid, p] of Object.entries(lerProxies(u.id))) ligar(u.id, pid, p, podeProxy(u));   // retirar a autorizacao desliga os proxies na hora
@@ -319,22 +365,21 @@ function criar(dadosDir, log = console.log, opcoes = {}) {
         }
         const nova = String(b.nova || "");
         if (nova.length < MIN_SENHA || nova.length > MAX_SENHA) return json(res, 400, {erro: `senha nova: no mínimo ${MIN_SENHA} caracteres`}), true;
-        const sal = crypto.randomBytes(16);
-        Object.assign(u, {sal: sal.toString("base64"), chave: (await scrypt(nova, sal)).toString("base64")}); gravar(ARQ_US, usuarios);
-        // troca de senha derruba as outras sessoes (TV esquecida, senha vazada)
-        const atual = hash(lerCookie(req));
-        for (const [h, x] of Object.entries(sessoes)) if (x.id === s.id && h !== atual) delete sessoes[h];
-        gravar(ARQ_SES, sessoes);
+        await definirSenha(u, nova, false);
+        encerrarSessoes(s.id, hash(lerCookie(req)));   // troca de senha derruba as outras sessoes (TV esquecida, senha vazada), SSE incluido
         return json(res, 200, {ok: true}), true;
       }
       // ----- paineis -----
       const mp = /^\/api\/paineis(?:\/([\w-]+))?(?:\/(eventos|versoes))?$/.exec(caminho);
       if (mp) {
-        const [, pid, extra] = mp, paineis = lerPaineis(s.id);
+        const [, pid, extra] = mp;
+        // corpo lido ANTES do arquivo: dois salvamentos ao mesmo tempo (outra aba, outro painel) nao apagam um ao outro
+        const b = ["POST", "PUT"].includes(req.method) && !extra ? await jsonCorpo(req) : {};
+        const paineis = lerPaineis(s.id);
         if (!pid && req.method === "GET") return json(res, 200, {paineis: resumo(paineis)}), true;
         if (!pid && req.method === "POST") {
           if (Object.keys(paineis).length >= LIM.paineis) return json(res, 507, {erro: `no máximo ${LIM.paineis} painéis por usuário`}), true;
-          const b = await jsonCorpo(req), nome = nomeValido(b.nome);
+          const nome = nomeValido(b.nome);
           if (!nome) return json(res, 400, {erro: "dê um nome ao painel"}), true;
           const novo = crypto.randomBytes(9).toString("base64url");
           paineis[novo] = {nome, cfg: semModo(U.normalizar(b.cfg || {})), t: agora(), versoes: []};
@@ -347,17 +392,17 @@ function criar(dadosDir, log = console.log, opcoes = {}) {
         if (extra === "eventos" && req.method === "GET") {
           res.writeHead(200, {"Content-Type": "text/event-stream", "Cache-Control": "no-store", "X-Accel-Buffering": "no"});
           res.write(`data: ${JSON.stringify({cfg: p.cfg, nome: p.nome, t: p.t})}\n\n`);
+          res.sessao = hash(lerCookie(req));
           const k = `${s.id}/${pid}`; if (!ouvintes.has(k)) ouvintes.set(k, new Set());
           ouvintes.get(k).add(res);
           const vivo = setInterval(() => res.write(": ok\n\n"), 25e3);
-          req.on("close", () => { clearInterval(vivo); ouvintes.get(k)?.delete(res); });
+          req.on("close", () => { clearInterval(vivo); const l = ouvintes.get(k); if (l) { l.delete(res); if (!l.size) ouvintes.delete(k); } });
           return true;
         }
         if (extra === "versoes" && req.method === "GET") return json(res, 200, {versoes: [{t: p.t, cfg: p.cfg, atual: true}, ...p.versoes]}), true;
         if (extra) return json(res, 404, {erro: "não encontrado"}), true;
         if (req.method === "GET") return json(res, 200, {id: pid, nome: p.nome, cfg: p.cfg, t: p.t}), true;
         if (req.method === "PUT") {
-          const b = await jsonCorpo(req);
           if (b.nome !== undefined) { const n = nomeValido(b.nome); if (!n) return json(res, 400, {erro: "nome vazio"}), true; p.nome = n; }
           if (b.cfg) {
             const cfg = semModo(U.normalizar(b.cfg));
@@ -381,7 +426,8 @@ function criar(dadosDir, log = console.log, opcoes = {}) {
         if (!nome || U.tipoMidia(nome) === "pagina" || nome.startsWith(".") || ehTemp(nome)) return json(res, 400, {erro: "nome de mídia inválido"}), true;
         const arq = path.join(dir, nome);
         if (req.method === "PUT") {
-          const nomeFinal = U.nomeMidia(decodeURIComponent(req.headers["x-nome"] || nome)) || nome;
+          let original = nome; try { original = decodeURIComponent(req.headers["x-nome"] || nome); } catch {}
+          const nomeFinal = U.nomeMidia(original) || nome;
           const tam = +req.headers["content-length"] || 0;
           if (tam > LIM.midiaArquivo) return recusar(req, res, 413, {erro: "arquivo grande demais (máx. 100 MB)"}), true;
           const livreConta = LIM.midiaUsuario - usoMidia(s.id), livreServidor = LIM.midiaTotal - usoTotal();
@@ -405,18 +451,20 @@ function criar(dadosDir, log = console.log, opcoes = {}) {
                          ".avif": "image/avif", ".bmp": "image/bmp", ".mp4": "video/mp4", ".m4v": "video/mp4", ".webm": "video/webm", ".ogv": "video/ogg", ".mov": "video/quicktime"};
           const tipo = tipos[path.extname(arq).toLowerCase()] || "application/octet-stream";
           // video: aceita Range (a TV pula no video e o navegador busca so o pedaco)
-          const faixa = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || "");
+          const faixa = /^bytes=(\d+-\d*|-\d+)$/.test(req.headers.range || "") && /^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
+          // arquivo apagado entre o stat e a leitura: sem este tratador o erro do stream derrubava o processo
+          const enviarArq = op => fs.createReadStream(arq, op).on("error", () => res.destroy()).pipe(res);
           const h = {"Content-Type": tipo, "Accept-Ranges": "bytes", "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff",
                      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox"};
           if (faixa) {
             const ini = faixa[1] ? +faixa[1] : st.size - +faixa[2], fim = faixa[1] && faixa[2] ? Math.min(+faixa[2], st.size - 1) : st.size - 1;
             if (ini < 0 || ini > fim) { res.writeHead(416, {"Content-Range": `bytes */${st.size}`}); res.end(); return true; }
             res.writeHead(206, {...h, "Content-Range": `bytes ${ini}-${fim}/${st.size}`, "Content-Length": fim - ini + 1});
-            if (req.method === "HEAD") res.end(); else fs.createReadStream(arq, {start: ini, end: fim}).pipe(res);
+            if (req.method === "HEAD") res.end(); else enviarArq({start: ini, end: fim});
             return true;
           }
           res.writeHead(200, {...h, "Content-Length": st.size});
-          if (req.method === "HEAD") res.end(); else fs.createReadStream(arq).pipe(res);
+          if (req.method === "HEAD") res.end(); else enviarArq();
           return true;
         }
         return json(res, 405, {erro: "método não permitido"}), true;
@@ -430,7 +478,7 @@ function criar(dadosDir, log = console.log, opcoes = {}) {
   }
 
   function fechar() { if (ativo && sesSujo) gravar(ARQ_SES, sessoes); for (const l of ouvintes.values()) for (const o of l) o.end(); }
-  return {rota, ativo: () => ativo, fechar};
+  return {rota, ativo: () => ativo, cadastro: () => CADASTRO, fechar};
 }
 
 module.exports = {criar, LOGIN, COOKIE};
