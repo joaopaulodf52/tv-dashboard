@@ -151,7 +151,8 @@ input.bad{border-color:var(--red)}
 .bar{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:10px 14px 12px;background:linear-gradient(transparent,rgba(3,5,9,.92) 45%);display:flex;align-items:center;gap:10px;font-size:13px;opacity:0;transition:opacity .25s ease;pointer-events:none}
 .bar b{font-weight:650;white-space:nowrap}.bar span{color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
 .bar em{font-style:normal;color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap}
-.prog{position:absolute;left:0;bottom:0;z-index:2;height:3px;width:0;background:linear-gradient(90deg,var(--blue),var(--green));opacity:0;transition:opacity .25s ease}
+/* progresso por transform (so composicao): animar width recalculava o layout da pagina 60x/s em cada area, a exibicao toda */
+.prog{position:absolute;left:0;bottom:0;z-index:2;height:3px;width:100%;transform:scaleX(0);transform-origin:0 50%;background:linear-gradient(90deg,var(--blue),var(--green));opacity:0;transition:opacity .25s ease}
 .bar button{width:32px;height:32px;flex:none;border-radius:8px;display:grid;place-items:center;background:rgba(17,23,34,.9);border:1px solid var(--line2);color:var(--txt)}
 .bar button:hover{background:var(--panel3)}.bar svg{width:16px;height:16px}
 #display.ativo .bar button{pointer-events:auto}
@@ -751,9 +752,9 @@ function criarArea(cell, links) {
   let i = -1, atual = s2, timers = [], pausado = false, limite;
   const limpar = () => { timers.forEach(clearTimeout); timers = []; };
   const agendar = l => {  // barra de progresso, pre-carga 4 s antes e troca
-    prog.style.transition = "none"; prog.style.width = "0";
+    prog.style.transition = "none"; prog.style.transform = "scaleX(0)";
     if (!rodar) return;
-    requestAnimationFrame(() => requestAnimationFrame(() => { prog.style.transition = `width ${l.duration}s linear`; prog.style.width = "100%"; }));
+    requestAnimationFrame(() => requestAnimationFrame(() => { prog.style.transition = `transform ${l.duration}s linear, opacity .25s ease`; prog.style.transform = "scaleX(1)"; }));
     timers.push(setTimeout(() => preencher(atual === s1 ? s2 : s1, links[(i + 1) % links.length]), Math.max(0, l.duration - 4) * 1000));
     timers.push(setTimeout(passo, l.duration * 1000));
   };
@@ -783,7 +784,7 @@ function criarArea(cell, links) {
     pausar() {
       if (pausado || !rodar) return;
       pausado = true; limpar(); cell.classList.add("pausado");
-      prog.style.width = getComputedStyle(prog).width; prog.style.transition = "none";  // congela a barra
+      prog.style.transform = getComputedStyle(prog).transform; prog.style.transition = "none";  // congela a barra
       // o slot escondido pode estar pre-carregando o proximo: descarrega para nao gastar a TV
       const outro = atual === s1 ? s2 : s1; if (outro !== atual) esvaziar(outro);
       clearTimeout(limite); limite = setTimeout(soltar, PAUSA_MAX);

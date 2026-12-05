@@ -34,7 +34,7 @@ const grafana = http.createServer((req, res) => {
 }).listen(GRAF);
 const TOKEN_ARQ = path.join(DADOS, "token-grafana");
 fs.writeFileSync(TOKEN_ARQ, "glsa_primeiro\n");
-const ENV = {...process.env, PORT, DADOS_DIR: DADOS, PROXY_1_DESTINO: `http://127.0.0.1:${ALVO}`, PROXY_1_PORTA: PPORTA,
+const ENV = {...process.env, PORT, DADOS_DIR: DADOS, CONTAS_MIDIA_MB: "1", PROXY_1_DESTINO: `http://127.0.0.1:${ALVO}`, PROXY_1_PORTA: PPORTA,
              PROXY_2_DESTINO: `http://127.0.0.1:${GRAF}`, PROXY_2_TIPO: "grafana", PROXY_2_HOST: "grafana-tv.teste", PROXY_2_ENDERECOS: "https://grafana.exemplo.gov.br",
              PROXY_2_TOKEN_ARQUIVO: TOKEN_ARQ, PROXY_2_DASHBOARDS: "noc1,noc2",
              PROXY_3_DESTINO: `http://127.0.0.1:${DESLIGADO}`, PROXY_3_TIPO: "grafana", PROXY_3_HOST: "grafana-off.teste", PROXY_PORTA: HPORTA,
@@ -280,9 +280,35 @@ const U = require("./public/util.js");
   assert.strictEqual((await fetch(url("/" + mid.url))).status, 401);                          // sem sessao, nao ve
   assert.strictEqual((await pc("/api/midia/x.exe", {method: "PUT", body: "x"})).status, 400);   // so imagem/video
   // outro usuario nao ve nada do primeiro
-  const outro = pegaCookie(await anon("/api/conta/registrar", {method: "POST", body: JSON.stringify({login: "recepcao", senha: "senha-forte-2"})}));
+  let outro = pegaCookie(await anon("/api/conta/registrar", {method: "POST", body: JSON.stringify({login: "recepcao", senha: "senha-forte-2"})}));
   assert.strictEqual((await conta(outro)(`/api/paineis/${novo.id}`)).status, 404);
   assert.strictEqual((await fetch(url("/" + mid.url), {headers: {Cookie: outro}})).status, 404);
+  // envio vai direto para o disco: sem Content-Length (em partes) o teto da conta (1 MB no teste) vale durante a leitura
+  const out = conta(outro), emPartes = n => new ReadableStream({start(c) { for (let k = 0; k < n; k++) c.enqueue(new Uint8Array(64 * 1024)); c.close(); }});
+  const grande = await out("/api/midia/g.mp4", {method: "PUT", headers: {"Content-Type": "application/octet-stream"}, body: emPartes(32), duplex: "half"}).catch(e => ({status: "reset"}));
+  assert.strictEqual(grande.status, 413);                                                         // 2 MB > 1 MB: le e descarta, responde 413
+  const pequeno = await out("/api/midia/p.mp4", {method: "PUT", headers: {"Content-Type": "application/octet-stream"}, body: emPartes(8), duplex: "half"});
+  assert.strictEqual(pequeno.status, 201); const pq = await pequeno.json(); assert.strictEqual(pq.tamanho, 512 * 1024);
+  const pastaM = path.join(DADOS, "contas", fs.readdirSync(path.join(DADOS, "contas")).find(d => fs.existsSync(path.join(DADOS, "contas", d, "midia", pq.nome))), "midia");
+  assert.deepStrictEqual(fs.readdirSync(pastaM), [pq.nome]);                                   // nada de .tmp sobrando
+  assert.strictEqual((await (await out("/api/conta")).json()).midia_bytes, 512 * 1024);
+  assert.strictEqual((await out("/api/midia/p2.mp4", {method: "PUT", headers: {"Content-Type": "application/octet-stream"}, body: new Uint8Array(600 * 1024)})).status, 507);  // passaria de 1 MB
+  await out("/" + pq.url, {method: "DELETE"}); assert.strictEqual((await (await out("/api/conta")).json()).midia_bytes, 0);
+  // teto do arquivo de paineis (2 MB): versoes antigas saem para caber, a atual fica
+  const gigante = k => ({layout: 4, quadrants: [0, 1, 2, 3].map(q => ({links: Array.from({length: 50}, (_, i) => ({title: "x", url: `https://e.gov.br/${k}/${q}/${i}/` + "a".repeat(1950), duration: 30}))}))});
+  const pGde = await (await out("/api/paineis", {method: "POST", body: JSON.stringify({nome: "Grande", cfg: gigante(0)})})).json();
+  for (let k = 1; k <= 7; k++) assert.strictEqual((await out(`/api/paineis/${pGde.id}`, {method: "PUT", body: JSON.stringify({cfg: gigante(k)})})).status, 200);
+  const arqP = path.join(path.dirname(pastaM), "paineis.json");
+  assert.ok(fs.statSync(arqP).size <= 2 * 1024 * 1024, String(fs.statSync(arqP).size));
+  const vs = (await (await out(`/api/paineis/${pGde.id}/versoes`)).json()).versoes;
+  assert.ok(vs.length >= 2 && vs.length < 8, String(vs.length)); assert.match(vs[0].cfg.quadrants[0].links[0].url, /\/7\//);   // a atual e a ultima
+  await out(`/api/paineis/${pGde.id}`, {method: "DELETE"});
+  // no maximo 30 sessoes por usuario (cada login de TV cria uma; a mais antiga sai)
+  for (let k = 0; k < 32; k++) await anon("/api/conta/entrar", {method: "POST", body: JSON.stringify({login: "recepcao", senha: "senha-forte-2"})});
+  const sesRec = Object.values(JSON.parse(fs.readFileSync(path.join(DADOS, "contas", "sessoes.json"), "utf8"))).filter(x => x.login === "recepcao");
+  assert.strictEqual(sesRec.length, 30);
+  assert.strictEqual((await out("/api/conta")).status, 401);                                    // a sessao mais antiga saiu
+  outro = pegaCookie(await anon("/api/conta/entrar", {method: "POST", body: JSON.stringify({login: "recepcao", senha: "senha-forte-2"})}));
   // troca de senha derruba as outras sessoes; sair encerra a sessao
   assert.strictEqual((await pc("/api/conta/senha", {method: "POST", body: JSON.stringify({atual: "senha-forte-1", nova: "senha-nova-123"})})).status, 200);
   assert.strictEqual((await tvc("/api/conta")).status, 401); assert.strictEqual((await pc("/api/conta")).status, 200);

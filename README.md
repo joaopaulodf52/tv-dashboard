@@ -168,7 +168,7 @@ PROXY_1_DASHBOARDS=monitor-b3,noc                   # só estes abrem (vazio = t
 | Autofit | `&autofitpanels` no link faz todos os painéis caberem na tela; `PROXY_N_AUTOFIT=1` liga para todos (bom para dashboards feitos para uma tela só) |
 | Link com dois `?` | ao salvar, o segundo `?` vira `&` (ex.: `...&refresh=auto?kiosk` → `...&refresh=auto&kiosk`) |
 | Grafana fora do ar | a área mostra "Grafana indisponível no momento" e tenta de novo a cada 30 s, sozinha |
-| Cache | arquivos estáticos (`/public/…`, nomes com hash) ficam na memória do proxy (`PROXY_CACHE_MB`, padrão 64): a 2ª TV em diante não busca no Grafana |
+| Cache | arquivos estáticos (`/public/…`, nomes com hash) ficam na memória do proxy (`PROXY_CACHE_MB`, padrão 32; só guarda arquivos de até 1/8 desse valor): a 2ª TV em diante não busca no Grafana |
 | Saúde | o proxy consulta `/api/health` do destino a cada 30 s; `GET /api/proxies` devolve online, latência, último erro e contadores (requisições, erros, bloqueados, acertos de cache) |
 
 ### Quem pode usar

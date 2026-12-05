@@ -28,7 +28,7 @@
 //   PROXY_CONFIAR          10.0.0.0/8,...        lido do X-Forwarded-For enviado pelos proxies reversos confiaveis
 //   PROXY_CA               /certs/ca.pem         CA extra para o https do destino (interna, ICP-Brasil)
 //   PROXY_INSEGURO         1                     NAO confere o certificado do destino (so para teste)
-//   PROXY_CACHE_MB         64                    cache em memoria dos arquivos estaticos (/public/...)
+//   PROXY_CACHE_MB         32                    cache em memoria dos arquivos estaticos (/public/...)
 const http = require("http");
 const https = require("https");
 const fs = require("fs");
@@ -71,7 +71,7 @@ function lerConfig(env = process.env) {
   const lista = txt => txt.split(",").map(s => s.trim()).filter(Boolean).map(cidr);
   return {sites, redes: lista(env.PROXY_PERMITIR || REDES_PRIVADAS), confiar: lista(env.PROXY_CONFIAR || REDES_PRIVADAS),
           ca: env.PROXY_CA ? fs.readFileSync(env.PROXY_CA) : undefined, inseguro: env.PROXY_INSEGURO === "1",
-          portaComum: parseInt(env.PROXY_PORTA || "3100", 10), cacheMb: Math.max(0, parseInt(env.PROXY_CACHE_MB || "64", 10) || 0)};
+          portaComum: parseInt(env.PROXY_PORTA || "3100", 10), cacheMb: Math.max(0, parseInt(env.PROXY_CACHE_MB || "32", 10) || 0)};
 }
 
 // token: do arquivo (relido quando muda: troca do token sem reiniciar) ou da variavel
@@ -226,7 +226,7 @@ function novoCache(limite) {
       mapa.set(k, v); total += v.corpo.length;
       for (const [kk, vv] of mapa) { if (total <= limite) break; mapa.delete(kk); total -= vv.corpo.length; }
     },
-    get tamanho() { return total; }, get itens() { return mapa.size; },
+    get tamanho() { return total; }, get itens() { return mapa.size; }, maxItem: limite / 8,
   };
 }
 const CACHEAVEL = /^\/public\//;
@@ -299,9 +299,12 @@ function iniciar(cfg = lerConfig(), log = console.log) {
       }
       res.writeHead(r.statusCode, r.statusMessage, h);
       if (chave && r.statusCode === 200 && !/no-store|private/.test(r.headers["cache-control"] || "")) {
-        const partes = [];
-        r.on("data", c => partes.push(c));
-        r.on("end", () => cache.por(chave, {h, corpo: Buffer.concat(partes)}));
+        // guarda so o que cabe no cache (ate 1/8 dele): resposta maior para de ser copiada na hora, em vez de ficar
+        // inteira na memoria para depois ser descartada
+        const partes = [], max = cache.maxItem; let n = 0;
+        const juntar = c => { n += c.length; if (n > max) { partes.length = 0; r.off("data", juntar); } else partes.push(c); };
+        r.on("data", juntar);
+        r.on("end", () => { if (n <= max) cache.por(chave, {h, corpo: Buffer.concat(partes)}); });
       }
       r.pipe(res);
     });
