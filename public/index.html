@@ -85,6 +85,14 @@ input.bad{border-color:var(--red)}
 .ico:hover{background:var(--panel3);color:var(--txt)}.ico.del:hover{background:#f0566a22;color:var(--red)}.ico:disabled{opacity:.25;pointer-events:none}
 .ico.box2{width:36px;height:36px;border:1px solid var(--line);background:var(--panel)}
 .ico svg{width:16px;height:16px}
+/* arrastar: item (para outra posicao ou area) e area inteira (troca o conteudo de duas areas) */
+.pega{cursor:grab;color:var(--mut2);touch-action:none}.pega:hover{color:var(--txt)}.pega:active{cursor:grabbing}
+.area-h .pega{width:28px;height:28px;margin-left:-6px}
+.link.arrastando,.area.arrastando{opacity:.45}
+.link.antes{box-shadow:0 -3px 0 var(--blue)}.link.depois{box-shadow:0 3px 0 var(--blue)}
+.area.alvo{border-color:var(--blue);box-shadow:0 0 0 2px #4f8cff55,var(--sh)}
+.area.troca{border-color:var(--green);box-shadow:0 0 0 2px #22c55e55,var(--sh)}
+.area.troca .area-h::after{content:"Soltar para trocar as áreas";font-size:12.5px;color:var(--green);font-weight:600}
 .vazio-l{padding:22px;text-align:center;color:var(--mut2);font-size:13.5px;border:1px dashed var(--line);border-radius:var(--r2)}
 .add{margin:0 12px 12px;width:calc(100% - 24px);justify-content:center;border-style:dashed;background:transparent;color:var(--mut)}
 .add:hover{color:var(--txt);border-color:var(--blue);background:#4f8cff0f}
@@ -215,7 +223,7 @@ input.bad{border-color:var(--red)}
       </div>
     </section>
     <section class="sec"><h2>Conteúdo de cada área</h2><div class="areas" id="areas"></div>
-      <p class="dica">Cada item fica na tela pelo tempo definido (30s, 5m, 1h ou 1:30) e passa para o próximo. Use um link (Zabbix, Grafana, YouTube…) ou o botão de mídia para enviar e escolher imagens e vídeos. Vídeos do YouTube e enviados tocam sem som e em loop. Sites que bloqueiam exibição em iframe (X-Frame-Options) aparecem em branco: libere o embed no próprio sistema.</p></section>
+      <p class="dica">Arraste pela alça ⋮⋮ de um item para mudar a posição dele ou levá-lo a outra área; pela alça do cabeçalho, troca o conteúdo de duas áreas. O arrasto salva sozinho. Cada item fica na tela pelo tempo definido (30s, 5m, 1h ou 1:30) e passa para o próximo. Use um link (Zabbix, Grafana, YouTube…) ou o botão de mídia para enviar e escolher imagens e vídeos. Vídeos do YouTube e enviados tocam sem som e em loop. Sites que bloqueiam exibição em iframe (X-Frame-Options) aparecem em branco: libere o embed no próprio sistema.</p></section>
   </main>
 </section>
 
@@ -281,6 +289,7 @@ const RES = [["auto", "Tela da TV", "a resolução atual"], ["1280x720", "HD", "
 const EM_PE = ["1080x1920", "2160x3840"];   // resolucoes de TV em pe: so aparecem nos layouts verticais
 const AJ = [["conter", "Conter", "inteiro, sem cortar"], ["esticar", "Esticar", "preenche a área toda"]];
 const ICO = {
+  pega: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>',
   up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg>',
   down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
   del: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
@@ -313,7 +322,7 @@ async function api(caminho, opcoes) {
   const r = await fetch(caminho, opcoes), txt = await r.text();
   let d; try { d = JSON.parse(txt); }
   catch { throw new Error(`o servidor respondeu HTTP ${r.status} sem JSON (proxy ou endereço errado?): ${txt.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 90)}`); }
-  if (!r.ok) throw new Error(d.erro || "HTTP " + r.status);
+  if (!r.ok) throw Object.assign(new Error(d.erro || "HTTP " + r.status), {status: r.status});
   return d;
 }
 /* ---------- armazenamento: tudo fica no navegador de cada pessoa, nada vai para o servidor ---------- */
@@ -432,13 +441,14 @@ async function atualizarSaude() {
 infoServidor.then(atualizarSaude); setInterval(atualizarSaude, 30e3);
 
 function desenharAreas() {
-  $("#areas").innerHTML = cfg.quadrants.slice(0, cfg.layout).map((q, a) => `<article class="area">
-    <div class="area-h"><span class="num">${a + 1}</span><h3>Área ${a + 1}</h3><small>${q.links.length} ${q.links.length === 1 ? "item" : "itens"}</small></div>
+  const varias = cfg.layout > 1;
+  $("#areas").innerHTML = cfg.quadrants.slice(0, cfg.layout).map((q, a) => `<article class="area" data-area="${a}">
+    <div class="area-h">${varias ? `<span class="ico pega" draggable="true" data-arrasta="area" title="Arraste até outra área para trocar o conteúdo das duas">${ICO.pega}</span>` : ""}<span class="num">${a + 1}</span><h3>Área ${a + 1}</h3><small>${q.links.length} ${q.links.length === 1 ? "item" : "itens"}</small></div>
     <div class="links">${q.links.length ? q.links.map((l, i) => `<div class="link" data-a="${a}" data-i="${i}">
         <div class="f"><label>Nome (opcional)</label><input data-k="title" value="${esc(l.title)}" placeholder="Ex.: Zabbix"></div>
         <div class="f"><label>Tempo na tela</label><input data-k="duration" value="${mostrarTempo(l.duration)}" placeholder="30s, 5m, 1:30" title="Aceita 30, 30s, 5m, 1h30m ou 1:30 (mínimo 5 s)"></div>
         <div class="f"><label>Zoom</label><input data-k="zoom" value="${l.zoom || 100}%" title="25% a 400%: aumenta ou diminui a página, imagem ou vídeo nesta área (fica salvo)"></div>
-        <div class="acts"><button class="ico" data-op="up" title="Subir" ${i ? "" : "disabled"}>${ICO.up}</button>
+        <div class="acts"><span class="ico pega" draggable="true" data-arrasta="item" title="Arraste para outra posição ou outra área">${ICO.pega}</span><button class="ico" data-op="up" title="Subir" ${i ? "" : "disabled"}>${ICO.up}</button>
           <button class="ico" data-op="down" title="Descer" ${i < q.links.length - 1 ? "" : "disabled"}>${ICO.down}</button>
           <button class="ico del" data-op="del" title="Remover">${ICO.del}</button></div>
         <div class="f url"><label>Link ou mídia ${l.url ? `<span class="tag ${rotulo(l.url)}">${TAG[rotulo(l.url)]}</span>` : ""}${seloProxy(l.url)}</label>
@@ -485,6 +495,57 @@ $("#areas").addEventListener("click", e => {
   if (op.dataset.op === "del") ls.splice(i, 1);
   else { const j = op.dataset.op === "up" ? i - 1 : i + 1; [ls[i], ls[j]] = [ls[j], ls[i]]; }
   desenharAreas();
+});
+
+// ---------- arrastar e soltar: salva sozinho ----------
+// Item: solta sobre outro item (antes/depois, pela metade de cima/baixo) ou em qualquer ponto de uma area (vai para o fim).
+// Area: solta a alca do cabecalho sobre outra area e as duas trocam todo o conteudo.
+let arrasto = null;   // {tipo: "item", a, i} | {tipo: "area", a}
+const limparAlvos = () => document.querySelectorAll("#areas .antes, #areas .depois, #areas .alvo, #areas .troca").forEach(x => x.classList.remove("antes", "depois", "alvo", "troca"));
+$("#areas").addEventListener("dragstart", e => {
+  const h = e.target.closest && e.target.closest("[data-arrasta]"); if (!h) return;
+  const linha = h.dataset.arrasta === "item" ? h.closest(".link") : h.closest(".area");
+  arrasto = h.dataset.arrasta === "item" ? {tipo: "item", a: Number(linha.dataset.a), i: Number(linha.dataset.i)} : {tipo: "area", a: Number(linha.dataset.area)};
+  e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", "");   // Firefox so arrasta com algum dado
+  e.dataTransfer.setDragImage(linha, 24, 24);
+  requestAnimationFrame(() => linha.classList.add("arrastando"));
+});
+function alvoDe(e) {
+  const area = e.target.closest && e.target.closest(".area"); if (!area || !arrasto) return null;
+  const a = Number(area.dataset.area);
+  if (arrasto.tipo === "area") return a === arrasto.a ? null : {area, a};
+  const linha = e.target.closest(".link");
+  if (!linha) return {area, a, i: cfg.quadrants[a].links.length};
+  const r = linha.getBoundingClientRect(), depois = e.clientY > r.top + r.height / 2;
+  return {area, a, linha, depois, i: Number(linha.dataset.i) + (depois ? 1 : 0)};
+}
+$("#areas").addEventListener("dragover", e => {
+  const t = alvoDe(e); if (!t) return;
+  e.preventDefault(); e.dataTransfer.dropEffect = "move";
+  limparAlvos();
+  if (arrasto.tipo === "area") return t.area.classList.add("troca");
+  t.area.classList.add("alvo");
+  if (t.linha) t.linha.classList.add(t.depois ? "depois" : "antes");
+});
+$("#areas").addEventListener("dragleave", e => { if (!$("#areas").contains(e.relatedTarget)) limparAlvos(); });
+$("#areas").addEventListener("dragend", () => { arrasto = null; limparAlvos(); document.querySelectorAll("#areas .arrastando").forEach(x => x.classList.remove("arrastando")); });
+$("#areas").addEventListener("drop", async e => {
+  const t = alvoDe(e), de = arrasto; if (!t) return;
+  e.preventDefault(); arrasto = null; limparAlvos();
+  let msg;
+  if (de.tipo === "area") {
+    const q = cfg.quadrants; [q[de.a].links, q[t.a].links] = [q[t.a].links, q[de.a].links];
+    msg = `Áreas ${de.a + 1} e ${t.a + 1} trocadas`;
+  } else {
+    const origem = cfg.quadrants[de.a].links, [item] = origem.splice(de.i, 1);
+    let i = t.i; if (t.a === de.a && de.i < i) i--;   // tirou antes do ponto de destino na mesma area
+    if (t.a === de.a && i === de.i) { origem.splice(de.i, 0, item); return desenharAreas(); }   // soltou no mesmo lugar
+    cfg.quadrants[t.a].links.splice(i, 0, item);
+    msg = t.a === de.a ? "Item reordenado" : `Item movido para a Área ${t.a + 1}`;
+  }
+  desenharAreas();
+  try { limpar(); await salvar("settings"); toast(msg + (CONTA && PAINEL ? ` · salvo no painel "${PAINEL.nome}"` : " · salvo")); }
+  catch (er) { toast("Não salvou: " + er.message, "err"); }
 });
 
 function limpar() { cfg.quadrants.forEach(q => q.links.forEach(l => { l.url = l.url.trim(); l.title = l.title.trim(); })); }
@@ -855,15 +916,16 @@ aplicarTema();
    SSE api/paineis/<id>/eventos. O modo (configurar/exibir) continua de cada tela. */
 const CHAVE_PAINEL = "gti-uit-painel";
 const semModo = c => ({layout: c.layout, tela: c.tela, quadrants: c.quadrants});   // o modo (configurar/exibir) e de cada tela
-let PAINEL = null, fontePainel = null, abaConta = "entrar";
+let PAINEL = null, fontePainel = null, abaConta = "entrar", versaoPainel = 0;   // versaoPainel: "t" do servidor ja aplicado ou enviado aqui
 try { PAINEL = JSON.parse(pref(CHAVE_PAINEL) || "null"); } catch {}
 const apiConta = (c, op = {}) => api(c, {...op, headers: {"X-GTI": "1", "Content-Type": "application/json", ...(op.headers || {})}});
 async function enviarPainel() {
   if (!CONTA || !PAINEL) return;
-  try { await apiConta(`api/paineis/${PAINEL.id}`, {method: "PUT", body: JSON.stringify({cfg: semModo(cfg)})}); }
+  try { const d = await apiConta(`api/paineis/${PAINEL.id}`, {method: "PUT", body: JSON.stringify({cfg: semModo(cfg)})}); if (d && d.t) versaoPainel = Math.max(versaoPainel, d.t); }
   catch (e) { toast("Não salvou no painel " + PAINEL.nome + ": " + e.message, "err"); }
 }
 function aplicarDoServidor(dados, avisar) {
+  if (dados.t) versaoPainel = Math.max(versaoPainel, dados.t);
   const novo = normalizar({...dados.cfg, mode: cfg.mode});
   if (JSON.stringify(semModo(novo)) === JSON.stringify(semModo(cfg))) return;   // eco do proprio envio
   cfg = novo;
@@ -884,6 +946,26 @@ function ouvirPainel() {
     aplicarDoServidor(d, !primeira); primeira = false;
   };
 }
+// A cada minuto a tela confere a versao do painel no servidor e aplica se mudou. O SSE ja traz cada alteracao na hora;
+// isto cobre conexao SSE cortada em silencio por proxy/firewall ou TV que dormiu. So aplica versao mais nova que a ja
+// vista aqui, entao nao desfaz o que esta sendo editado nesta tela sem salvar.
+async function conferirPainel() {
+  if (!CONTA || !PAINEL) return;
+  const id = PAINEL.id;
+  try {
+    const d = await api(`api/paineis/${id}`, {cache: "no-store"});
+    if (!PAINEL || PAINEL.id !== id || !(d.t > versaoPainel)) return;
+    PAINEL.nome = d.nome; pref(CHAVE_PAINEL, JSON.stringify(PAINEL)); mostrarConta();
+    aplicarDoServidor(d, true);
+    if (fontePainel && fontePainel.readyState === EventSource.CLOSED) ouvirPainel();   // SSE desistiu: reabre
+  } catch (e) {
+    if (e.status === 404) { soltarPainel(); toast("O painel desta tela foi excluído", "err"); }
+    else if (e.status === 401) atualizarConta();   // sessao expirou ou foi encerrada
+  }
+}
+setInterval(conferirPainel, 60e3);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) conferirPainel(); });
+addEventListener("online", conferirPainel);
 function soltarPainel() { PAINEL = null; try { localStorage.removeItem(CHAVE_PAINEL); } catch {} ouvirPainel(); mostrarConta(); }
 function mostrarConta() {
   $("#b-conta").classList.toggle("hidden", !CONTAS_ON);
@@ -932,7 +1014,7 @@ $("#ct-fora").onsubmit = async e => {
 async function abrirPainel(id) {
   try {
     const d = await api(`api/paineis/${id}`, {cache: "no-store"});
-    PAINEL = {id: d.id, nome: d.nome}; pref(CHAVE_PAINEL, JSON.stringify(PAINEL));
+    PAINEL = {id: d.id, nome: d.nome}; pref(CHAVE_PAINEL, JSON.stringify(PAINEL)); versaoPainel = d.t || 0;
     cfg = normalizar({...d.cfg, mode: "settings"});
     try { localStorage.setItem(CHAVE, JSON.stringify(cfg)); } catch {}
     await lerBiblioteca().catch(() => {});
@@ -961,7 +1043,7 @@ $("#ct-criar").onclick = async () => {
   try {
     cfg = normalizar(cfg);
     const d = await apiConta("api/paineis", {method: "POST", body: JSON.stringify({nome, cfg: semModo(cfg)})});
-    PAINEL = {id: d.id, nome: d.nome}; pref(CHAVE_PAINEL, JSON.stringify(PAINEL));
+    PAINEL = {id: d.id, nome: d.nome}; pref(CHAVE_PAINEL, JSON.stringify(PAINEL)); versaoPainel = d.t || 0;
     $("#ct-novo").value = ""; await atualizarConta();
     toast(`Configuração guardada no painel "${d.nome}". Nas outras TVs: Entrar → Abrir "${d.nome}".`);
   } catch (e) { toast("Não guardou: " + e.message, "err"); }

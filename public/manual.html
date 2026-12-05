@@ -104,6 +104,14 @@ th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);verti
   </table>
   <p>O mínimo é 5 segundos. Uma área com <b>um item só</b> não troca: fica fixa nele.</p>
   <p>O <b>zoom</b> (25% a 400%) aumenta ou diminui a página só naquela área. Use para ler um dashboard de longe ou para caber mais informação.</p>
+  <h3>Mudar itens e áreas de lugar (arrastar)</h3>
+  <p>Não é preciso cadastrar de novo para mudar o que aparece em cada área:</p>
+  <ul>
+    <li><b>Um item:</b> segure a alça <b>⋮⋮</b> ao lado do item e solte em outra posição ou em outra área. Uma linha azul mostra onde ele vai entrar. Soltando no espaço livre da área, ele vai para o fim.</li>
+    <li><b>Uma área inteira:</b> segure a alça <b>⋮⋮</b> no cabeçalho da área e solte sobre outra área. As duas trocam todo o conteúdo (a área de destino fica verde: "Soltar para trocar as áreas").</li>
+    <li>Ao soltar, a configuração é <b>salva sozinha</b>, sem clicar em <i>Salvar</i>. Com um painel da conta aberto, a mudança já vai para as TVs.</li>
+    <li>As setas ↑ ↓ continuam funcionando para subir e descer um item (essas pedem <i>Salvar</i>).</li>
+  </ul>
   <h3>Que links funcionam</h3>
   <ul>
     <li><b>Dashboards e sistemas:</b> Grafana, Zabbix, Home Assistant, Uptime Kuma etc., por IP (<code>http://192.168.0.10:3000/...</code>) ou por domínio.</li>
@@ -160,7 +168,7 @@ th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);verti
     <li>Na lista, clique em <b>Abrir</b> ao lado do painel. Se a conta tiver um painel só, ele abre sozinho.</li>
     <li>Clique em <b>Iniciar exibição</b>. A TV fica conectada por 180 dias, mesmo desligando.</li>
   </ol>
-  <div class="box ok">✅ Com um painel aberto, cada <b>Salvar</b> vai para o servidor e chega <b>na hora</b> a todas as TVs que estão com o mesmo painel, inclusive as que estão exibindo. Não é preciso mexer na TV.</div>
+  <div class="box ok">✅ Com um painel aberto, cada <b>Salvar</b> vai para o servidor e chega <b>na hora</b> a todas as TVs que estão com o mesmo painel, inclusive as que estão exibindo. Não é preciso mexer na TV. Além disso, a TV confere o painel no servidor <b>a cada minuto</b> e aplica sozinha o que mudou, mesmo se a conexão instantânea tiver caído (rede ou proxy).</div>
   <table>
     <tr><th>Na janela da conta</th><th>O que faz</th></tr>
     <tr><td>Abrir</td><td>Abre o painel nesta tela (troca a configuração atual pela dele). O painel aberto aparece marcado como <i>nesta tela</i>.</td></tr>
