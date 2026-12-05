@@ -189,7 +189,10 @@ PROXY_1_DASHBOARDS=monitor-b3,noc                   # só estes abrem (vazio = t
 | TV sem login | token de *service account* com papel **Viewer** (Administration → Service accounts → Add → Viewer → Add token), injetado como `Authorization: Bearer`. Lido de arquivo (não aparece no `docker inspect`) e relido quando muda: troca de token sem reiniciar |
 | Somente leitura | com token, só passa o que um dashboard em kiosk usa (medido no Grafana 12): a página, `/public/…`, a API do dashboard, `POST /api/ds/query`, anotações, pasta, plugins, feature flags e o WebSocket do Live. Admin, escrita, service accounts, busca de usuários etc. recebem **403** |
 | Lista de dashboards | `PROXY_N_DASHBOARDS`: outros uids recebem 403, inclusive pela API nova (`/apis/dashboard.grafana.app/…`); a raiz `/` vai direto para o primeiro |
-| Kiosk automático | abrir `/d/<uid>` sem `kiosk` redireciona com `?kiosk` (`PROXY_N_KIOSK=0` desliga) |
+| Modo TV automático | abrir `/d/<uid>` acrescenta ao fim do link o que faltar entre `kiosk`, `_dash.hideTimePicker` (seletor de tempo e de atualização), `_dash.hideVariables` e `_dash.hideLinks`, sem mexer no resto do link. `PROXY_N_OCULTAR` muda a lista (`nada` = só kiosk); `PROXY_N_KIOSK=0` desliga |
+| Sem logo | o rodapé "Powered by Grafana" do kiosk some (CSS injetado na página; no Grafana livre não há opção para tirá-lo). `PROXY_N_SEM_LOGO=0` mantém |
+| Autofit | `&autofitpanels` no link faz todos os painéis caberem na tela; `PROXY_N_AUTOFIT=1` liga para todos (bom para dashboards feitos para uma tela só) |
+| Link com dois `?` | ao salvar, o segundo `?` vira `&` (ex.: `...&refresh=auto?kiosk` → `...&refresh=auto&kiosk`) |
 | Grafana fora do ar | a área mostra "Grafana indisponível no momento" e tenta de novo a cada 30 s, sozinha |
 | Cache | arquivos estáticos (`/public/…`, nomes com hash) ficam na memória do proxy (`PROXY_CACHE_MB`, padrão 64): a 2ª TV em diante não busca no Grafana |
 | Saúde | o proxy consulta `/api/health` do destino a cada 30 s; `GET /api/proxies` devolve online, latência, último erro e contadores (requisições, erros, bloqueados, acertos de cache) |

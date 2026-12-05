@@ -18,7 +18,11 @@
 //   PROXY_N_TOKEN_ARQUIVO  /run/secrets/grafana-tv   token (service account Viewer) injetado como Bearer:
 //   PROXY_N_TOKEN          glsa_...              TV sem login. Arquivo e preferivel (nao aparece no "docker inspect")
 //   PROXY_N_DASHBOARDS     uid1,uid2             so estes dashboards abrem por este proxy (vazio = todos)
-//   PROXY_N_KIOSK          1                     Grafana: acrescenta ?kiosk sozinho nos dashboards (padrao 1)
+//   PROXY_N_KIOSK          1                     Grafana: modo TV nos dashboards (padrao 1): acrescenta kiosk e
+//                                               esconde seletor de tempo/atualizacao, variaveis e links
+//   PROXY_N_OCULTAR        _dash.hideTimePicker,...  o que esconder no modo TV ("nada" = so kiosk)
+//   PROXY_N_AUTOFIT        0                     1 = todos os paineis cabem na tela (autofitpanels)
+//   PROXY_N_SEM_LOGO       1                     esconde o "Powered by Grafana" do kiosk (CSS injetado na pagina)
 //   PROXY_PORTA            3100                  porta compartilhada dos sites com HOST
 //   PROXY_PERMITIR         10.0.0.0/8,...        quem pode usar (padrao: redes privadas). IP real do cliente,
 //   PROXY_CONFIAR          10.0.0.0/8,...        lido do X-Forwarded-For enviado pelos proxies reversos confiaveis
@@ -58,7 +62,11 @@ function lerConfig(env = process.env) {
     sites.push({n, destino: u.origin, alvo: u, porta, host, publico, tipo, arqToken, enderecos,
                 tokenFixo: (env[`PROXY_${n}_TOKEN`] || "").trim(),
                 dashboards: (env[`PROXY_${n}_DASHBOARDS`] || "").split(",").map(s => s.trim()).filter(Boolean),
-                kiosk: tipo === "grafana" && env[`PROXY_${n}_KIOSK`] !== "0"});
+                kiosk: tipo === "grafana" && env[`PROXY_${n}_KIOSK`] !== "0",
+                ocultar: env[`PROXY_${n}_OCULTAR`] === "nada" ? [] : (env[`PROXY_${n}_OCULTAR`] || "_dash.hideTimePicker,_dash.hideVariables,_dash.hideLinks")
+                  .split(",").map(x => x.trim()).filter(x => /^[\w.]+$/.test(x)),
+                autofit: env[`PROXY_${n}_AUTOFIT`] === "1",
+                semLogo: tipo === "grafana" && env[`PROXY_${n}_SEM_LOGO`] !== "0"});
   }
   const lista = txt => txt.split(",").map(s => s.trim()).filter(Boolean).map(cidr);
   return {sites, redes: lista(env.PROXY_PERMITIR || REDES_PRIVADAS), confiar: lista(env.PROXY_CONFIAR || REDES_PRIVADAS),
@@ -193,6 +201,9 @@ function origemDoPedido(req, site) {
   return `${proto}://${req.headers["x-forwarded-host"] || req.headers.host}`;
 }
 
+// CSS do modo TV: o rodape "Powered by Grafana" do kiosk (no Grafana livre nao ha opcao para tira-lo)
+const CSS_TV = '<style id="gti-uit-tv">[data-testid="public-dashboard-footer"],a[href*="src=grafananet"]{display:none!important}</style>';
+
 // ---------- pagina de espera: o sistema caiu, a TV tenta de novo sozinha ----------
 function paginaEspera(site, motivo) {
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta http-equiv="refresh" content="30">
@@ -250,24 +261,42 @@ function iniciar(cfg = lerConfig(), log = console.log) {
     if (s.tipo === "grafana") {
       // TV: a raiz vai direto para o (primeiro) dashboard liberado
       if (u.pathname === "/" && pagina && s.dashboards.length) {
-        res.writeHead(302, {Location: `/d/${s.dashboards[0]}${s.kiosk ? "?kiosk" : ""}`}); return res.end();
+        res.writeHead(302, {Location: `/d/${s.dashboards[0]}${s.kiosk ? "?kiosk" : ""}`}); return res.end();   // o resto do modo TV vem no proximo passo
       }
       if ((tk || (publico && token(s))) && !liberadoGrafana(req.method, u.pathname, s.dashboards)) return negar(req, res, s, "fora do que a TV usa (somente leitura)");
-      if (s.kiosk && pagina && /^\/d\//.test(u.pathname) && !u.searchParams.has("kiosk")) {
-        u.searchParams.set("kiosk", ""); res.writeHead(302, {Location: u.pathname + "?" + u.searchParams.toString().replace(/kiosk=(&|$)/, "kiosk$1")}); return res.end();
+      // modo TV: acrescenta ao FIM do link o que faltar (sem reescrever o resto: variaveis e codificacao ficam como estao)
+      if (pagina && /^\/d\//.test(u.pathname)) {
+        const faltam = [...(s.kiosk ? ["kiosk", ...s.ocultar] : []), ...(s.autofit ? ["autofitpanels"] : [])].filter(p => !u.searchParams.has(p));
+        if (faltam.length) {
+          const busca = req.url.includes("?") ? req.url.slice(req.url.indexOf("?")) : "";
+          res.writeHead(302, {Location: u.pathname + (busca && busca !== "?" ? busca + "&" : "?") + faltam.join("&")}); return res.end();
+        }
       }
     }
     const chave = req.method === "GET" && CACHEAVEL.test(u.pathname) ? `${s.n}|${req.url}|${codificacao(req)}` : null;
     const hit = chave && cache.pegar(chave);
     if (hit) { s.estado.cache_hits++; res.writeHead(200, {...hit.h, "x-proxy-cache": "hit"}); return res.end(hit.corpo); }
+    const cab = cabecalhosIda(req, s, origem, tk);
+    if (s.semLogo && pagina) cab["accept-encoding"] = "identity";   // a pagina (HTML, pequena) vem sem compressao para receber o CSS
     const ida = s.mod.request({protocol: s.alvo.protocol, hostname: s.alvo.hostname, port: s.alvo.port || undefined,
-      method: req.method, path: req.url, headers: cabecalhosIda(req, s, origem, tk), agent: s.agente}, r => {
+      method: req.method, path: req.url, headers: cab, agent: s.agente}, r => {
       if (pagina && r.statusCode >= 502 && r.statusCode <= 504) {
         r.resume(); s.estado.erros++;
         res.writeHead(503, {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Retry-After": "30"});
         return res.end(paginaEspera(s, `O sistema respondeu ${r.statusCode}.`));
       }
       const h = cabecalhosVolta(r.headers, s, origem, seguro);
+      // pagina do Grafana: injeta o CSS que esconde o "Powered by Grafana" (o pedido foi sem compressao)
+      if (s.semLogo && pagina && /text\/html/.test(r.headers["content-type"] || "") && !r.headers["content-encoding"]) {
+        const partes = [];
+        r.on("data", c => partes.push(c));
+        r.on("end", () => {
+          const html = Buffer.concat(partes).toString("utf8").replace(/<\/head>/i, CSS_TV + "</head>");
+          delete h["content-length"]; h["content-length"] = Buffer.byteLength(html);
+          res.writeHead(r.statusCode, r.statusMessage, h); res.end(html);
+        });
+        return;
+      }
       res.writeHead(r.statusCode, r.statusMessage, h);
       if (chave && r.statusCode === 200 && !/no-store|private/.test(r.headers["cache-control"] || "")) {
         const partes = [];
