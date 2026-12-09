@@ -266,7 +266,7 @@ Na janela **Administração** (só administradores): abrir/fechar o cadastro, cr
 | Cadastro | fechado por padrão: contas só pelo administrador. Aberto: teto de contas (`CONTAS_MAX`, 500), 50 painéis por usuário, 512 KB por configuração, mídia por usuário (`CONTAS_MIDIA_MB`, 500) e total do servidor (`CONTAS_MIDIA_TOTAL_MB`, 2048) |
 | Isolamento | cada usuário só vê os próprios painéis e mídias; a configuração é validada no servidor pela mesma função do navegador |
 
-Precisa da pasta de dados gravável (`/dados`, uid 1000): sem ela o botão **Entrar** não aparece (`/api/info` → `"contas": false`).
+Precisa da pasta de dados gravável (`/dados`, uid 1000): sem ela o botão **Entrar** aparece apagado e, ao clicar, explica o motivo (`/api/info` → `"contas": false`). Corrija com `chown -R 1000:1000 dados` e reinicie o painel.
 
 Atrás de um proxy reverso, deixe o *buffering* desligado para `/api/paineis/` (no nginx, `proxy_buffering off`); o servidor já manda `X-Accel-Buffering: no` e um *keep-alive* a cada 25 s.
 
