@@ -48,7 +48,7 @@ docker run -d --name gti-uit --restart unless-stopped -p 8080:3000 gti-uit
 | Ver logs | `docker compose logs -f` |
 | Saúde | `curl http://localhost:8080/health` responde `{"ok":true}` (o container também tem `HEALTHCHECK`) |
 | Backup | copie a pasta `./dados` (contas, painéis com versões e mídia das contas) |
-| Restaurar | pare o painel, devolva a pasta `./dados` (dono uid 1000) e suba de novo |
+| Restaurar | pare o painel, devolva a pasta `./dados` e suba de novo (`docker compose up -d` acerta o dono, uid 1000) |
 | Versões de um painel | `GET /api/paineis/<id>/versoes` (com a sessão da conta) traz as 20 últimas configurações |
 | Testar o servidor | `node test.js` (Node 22 ou mais; a imagem usa o Node 26 LTS) |
 
@@ -266,7 +266,7 @@ Na janela **Administração** (só administradores): abrir/fechar o cadastro, cr
 | Cadastro | fechado por padrão: contas só pelo administrador. Aberto: teto de contas (`CONTAS_MAX`, 500), 50 painéis por usuário, 512 KB por configuração, mídia por usuário (`CONTAS_MIDIA_MB`, 500) e total do servidor (`CONTAS_MIDIA_TOTAL_MB`, 2048) |
 | Isolamento | cada usuário só vê os próprios painéis e mídias; a configuração é validada no servidor pela mesma função do navegador |
 
-Precisa da pasta de dados gravável (`/dados`, uid 1000): sem ela o botão **Entrar** aparece apagado e, ao clicar, explica o motivo (`/api/info` → `"contas": false`). Corrija com `chown -R 1000:1000 dados` e reinicie o painel.
+Precisa da pasta de dados gravável (`/dados`, uid 1000): sem ela o botão **Entrar** aparece apagado e, ao clicar, explica o motivo (`/api/info` → `"contas": false`). Com o `docker-compose.yml` do repositório isso se resolve sozinho: o serviço `dados-permissao` passa a pasta para o uid 1000 a cada `docker compose up -d` (e ajusta o rótulo do SELinux com `:z`). Em outra instalação: `chown -R 1000:1000 dados` e reinicie o painel.
 
 Atrás de um proxy reverso, deixe o *buffering* desligado para `/api/paineis/` (no nginx, `proxy_buffering off`); o servidor já manda `X-Accel-Buffering: no` e um *keep-alive* a cada 25 s.
 

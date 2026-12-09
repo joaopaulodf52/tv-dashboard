@@ -1169,7 +1169,7 @@ $("#adm-lista").onchange = async e => {
 document.querySelectorAll("[data-fechar]").forEach(b => b.onclick = fecharModais);
 function soltarPainel() { PAINEL = null; try { localStorage.removeItem(CHAVE_PAINEL); } catch {} ouvirPainel(); mostrarConta(); }
 const CONTAS_OFF_MSG = "As contas estão desligadas neste servidor: a pasta de dados do painel não tem permissão de gravação. " +
-  "O administrador do servidor resolve com: chown -R 1000:1000 dados (na pasta do painel) e reiniciando o painel.";
+  "O administrador do servidor resolve atualizando o painel (git pull e docker compose up -d), que acerta a pasta sozinho, ou com chown -R 1000:1000 dados e reiniciando.";
 function mostrarConta() {
   // servidor respondeu sem contas (pasta de dados sem gravacao): o botao fica, apagado, e explica o motivo ao clicar
   const off = !CONTAS_ON && infoOk;

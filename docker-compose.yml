@@ -1,5 +1,22 @@
 services:
+  # Acerta o dono da pasta de dados (uid 1000, o usuario do painel) antes de subir: sem isso, uma pasta criada pelo
+  # Docker ou copiada como root deixa as contas desligadas (botao Entrar apagado). Roda e termina; so com CHOWN e
+  # leitura de pastas, sem rede. O painel continua sem privilegio nenhum.
+  dados-permissao:
+    image: node:26-alpine
+    user: "0:0"
+    command: ["sh", "-c", "find /dados \\( ! -user 1000 -o ! -group 1000 \\) -exec chown 1000:1000 {} + && echo 'pasta de dados: dono uid 1000'"]
+    volumes:
+      - ./dados:/dados:z   # :z ajusta o rotulo do SELinux (RHEL/Oracle Linux); sem SELinux e ignorado
+    network_mode: none
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_READ_SEARCH]
+    security_opt: ["no-new-privileges:true"]
+    restart: "no"
+
   gti-uit:
+    depends_on:
+      dados-permissao: {condition: service_completed_successfully}
     image: gti-uit:local   # "docker compose up -d --build" constroi aqui (ou "docker load" de uma imagem gerada noutra maquina)
     build: .
     container_name: gti-uit
@@ -14,7 +31,7 @@ services:
       - path: .env
         required: false
     volumes:
-      - ./dados:/dados   # contas (paineis com versoes e midia); sobrevive a atualizacao. Dono uid 1000
+      - ./dados:/dados:z   # contas (paineis com versoes e midia); sobrevive a atualizacao. Dono uid 1000
       # - ./certs/ca.pem:/certs/ca.pem:ro   # CA extra para o https do destino (ex.: cadeia ICP-Brasil/interna)
     mem_limit: 128m
     # so a pasta de dados e gravavel; sem privilegios extras
