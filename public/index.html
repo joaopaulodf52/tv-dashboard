@@ -198,7 +198,7 @@ input.bad{border-color:var(--red)}
 #conta .f{margin-top:10px}#conta .f label{display:block;font-size:12.5px;color:var(--mut);margin-bottom:5px}
 .ct-senha{margin-top:14px;font-size:13px}.ct-senha summary{cursor:pointer;color:var(--mut)}
 #ct-lista li b{font-weight:600}#ct-lista li.atual{background:#4f8cff14}.sy-linha{display:flex;gap:10px;align-items:center;margin-top:10px}.sy-linha .btn{flex:none}
-#b-conta.on{color:var(--blue);border-color:var(--blue)}
+#b-conta.on{color:var(--blue);border-color:var(--blue)}#b-conta.off{opacity:.55;border-style:dashed}
 #b-conta-t{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.brand{flex:none}.top{flex-wrap:wrap;row-gap:10px;justify-content:flex-end}
 .btn.ico-t{width:40px;padding:0;justify-content:center;font-size:12.5px;font-weight:700}
 @media (max-width:980px){.layouts{grid-template-columns:repeat(2,minmax(0,1fr))}.areas,.enq{grid-template-columns:1fr}.top{flex-wrap:wrap;padding:14px 16px}.wrap{padding:20px 16px}}
@@ -354,8 +354,8 @@ const ICO = {
 let cfg = padrao();
 // proxies de dashboards configurados no servidor (PROXY_N_* no .env): links desses sistemas abrem pela porta do proxy
 let PROXIES = [], PROXIES_CONTA = [], CONTAS_ON = false, CONTA = null;   // PROXIES: do servidor (.env); PROXIES_CONTA: da conta conectada
-let CADASTRO_ON = true, infoFalhou = false;
-const infoServidor = api("api/info", {cache: "no-store"}).then(i => { PROXIES = i.proxies || []; CONTAS_ON = !!i.contas; CADASTRO_ON = i.cadastro !== false; versaoAtual = i.versao || null; })
+let CADASTRO_ON = true, infoFalhou = false, infoOk = false;   // infoOk: o servidor ja respondeu /api/info
+const infoServidor = api("api/info", {cache: "no-store"}).then(i => { PROXIES = i.proxies || []; CONTAS_ON = !!i.contas; CADASTRO_ON = i.cadastro !== false; versaoAtual = i.versao || null; infoOk = true; })
   .catch(() => { infoFalhou = true; });
 const todosProxies = () => [...PROXIES_CONTA, ...PROXIES];   // os da conta primeiro: sao os escolhidos por quem usa a tela
 const final = u => paraEmbed(viaProxy(u, todosProxies(), location));
@@ -742,7 +742,7 @@ async function conferirVersao() {
     if (infoFalhou) {
       infoFalhou = false;
       if (!$("#display").classList.contains("hidden")) return location.reload();
-      PROXIES = i.proxies || []; CONTAS_ON = !!i.contas; CADASTRO_ON = i.cadastro !== false; versaoAtual = versao;
+      PROXIES = i.proxies || []; CONTAS_ON = !!i.contas; CADASTRO_ON = i.cadastro !== false; versaoAtual = versao; infoOk = true;
       if (CONTAS_ON) atualizarConta(); else mostrarConta();
       atualizarSaude(); return toast("Servidor do painel de volta");
     }
@@ -1168,8 +1168,14 @@ $("#adm-lista").onchange = async e => {
 };
 document.querySelectorAll("[data-fechar]").forEach(b => b.onclick = fecharModais);
 function soltarPainel() { PAINEL = null; try { localStorage.removeItem(CHAVE_PAINEL); } catch {} ouvirPainel(); mostrarConta(); }
+const CONTAS_OFF_MSG = "As contas estão desligadas neste servidor: a pasta de dados do painel não tem permissão de gravação. " +
+  "O administrador do servidor resolve com: chown -R 1000:1000 dados (na pasta do painel) e reiniciando o painel.";
 function mostrarConta() {
-  $("#b-conta").classList.toggle("hidden", !CONTAS_ON);
+  // servidor respondeu sem contas (pasta de dados sem gravacao): o botao fica, apagado, e explica o motivo ao clicar
+  const off = !CONTAS_ON && infoOk;
+  $("#b-conta").classList.toggle("hidden", !CONTAS_ON && !off);
+  $("#b-conta").classList.toggle("off", off);
+  $("#b-conta").title = off ? CONTAS_OFF_MSG : "Entrar para guardar e carregar painéis no servidor";
   $("#b-conta").classList.toggle("on", !!CONTA);
   $("#b-conta-t").textContent = CONTA ? CONTA.login + (PAINEL ? " · " + PAINEL.nome : "") : "Entrar";
   $("#ct-fora").classList.toggle("hidden", !!CONTA); $("#ct-dentro").classList.toggle("hidden", !CONTA);
@@ -1204,7 +1210,7 @@ async function atualizarConta() {
   if (!CONTA && PAINEL) PAINEL = null;   // sessao expirou: a tela segue com a ultima configuracao guardada aqui
   mostrarConta(); ouvirPainel(); await carregarProxiesConta();
 }
-$("#b-conta").onclick = () => { mostrarConta(); abrirModal("#conta"); setTimeout(() => (CONTA ? $("#ct-novo") : $("#ct-login")).focus(), 50); };
+$("#b-conta").onclick = () => { if (!CONTAS_ON) return toast(CONTAS_OFF_MSG, "err"); mostrarConta(); abrirModal("#conta"); setTimeout(() => (CONTA ? $("#ct-novo") : $("#ct-login")).focus(), 50); };
 $("#ct-x").onclick = fecharModais;
 document.querySelector(".ct-abas").onclick = e => { const b = e.target.closest("[data-aba]"); if (b) { abaConta = b.dataset.aba; mostrarConta(); } };
 $("#ct-fora").onsubmit = async e => {
@@ -1276,9 +1282,12 @@ $("#ct-sair").onclick = async () => {
 (async () => {
   try { const g = localStorage.getItem(CHAVE); if (g) cfg = normalizar(JSON.parse(g)); }
   catch (e) { toast("Não leu a configuração guardada (" + e.message + "): usando uma vazia", "err"); }
-  try { await Promise.race([Promise.all([lerBiblioteca(), infoServidor]), new Promise(ok => setTimeout(ok, 3000))]); } catch {}  // nunca deixa a tela em branco esperando  // sem IndexedDB (janela anonima de alguns navegadores): so os links funcionam
+  // allSettled: sem IndexedDB, lerBiblioteca falha na hora e nao pode cortar a espera pelo servidor
+  try { await Promise.race([Promise.allSettled([lerBiblioteca(), infoServidor]), new Promise(ok => setTimeout(ok, 3000))]); } catch {}  // nunca deixa a tela em branco esperando  // sem IndexedDB (janela anonima de alguns navegadores): so os links funcionam
   // conectado: os proxies da conta precisam estar carregados antes de montar a exibicao (no maximo 3 s de espera)
   if (CONTAS_ON) await Promise.race([atualizarConta(), new Promise(ok => setTimeout(ok, 3000))]); else mostrarConta();
+  // servidor lento (resposta depois dos 3 s): mostra o botao Entrar e a conta quando a resposta chegar
+  if (!infoOk) infoServidor.then(() => { if (!infoOk) return; if (CONTAS_ON) atualizarConta(); else mostrarConta(); });
   if (cfg.mode === "display" && temLinks(cfg)) telaExibicao(); else telaConfig();
 })();
 </script>
