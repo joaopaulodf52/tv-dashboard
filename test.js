@@ -7,6 +7,7 @@ const path = require("path");
 const http = require("http");
 const net = require("net");
 const os = require("os");
+const zlib = require("zlib");
 const PORT = 39000 + Math.floor(Math.random() * 1000), ALVO = PORT + 1000, PPORTA = PORT + 2000;
 const DADOS = fs.mkdtempSync(path.join(os.tmpdir(), "painel-"));
 // "sistema" de mentira atras do proxy: bloqueia iframe, manda cookie Secure/Domain e redireciona para o proprio endereco
@@ -205,6 +206,19 @@ const U = require("./public/util.js");
     setTimeout(() => { so.resetAndDestroy(); ok(); }, 200); }); so.on("error", () => {}); });
   await new Promise(r => setTimeout(r, 300));
   assert.strictEqual((await fetch(url("/health"))).status, 200);
+  // complemento "Interacao": zip montado pelo servidor com os arquivos de complemento/ (sem compressao, CRC conferido)
+  const cz = await fetch(url("/complemento.zip"));
+  assert.strictEqual(cz.status, 200); assert.strictEqual(cz.headers.get("content-type"), "application/zip");
+  assert.match(cz.headers.get("content-disposition") || "", /attachment; filename="gti-uit-interacao\.zip"/);
+  const zb = Buffer.from(await cz.arrayBuffer()), noZip = {};
+  for (let o = 0; zb.readUInt32LE(o) === 0x04034b50;) {
+    const tam = zb.readUInt32LE(o + 18), nl = zb.readUInt16LE(o + 26), xl = zb.readUInt16LE(o + 28), nome = zb.toString("utf8", o + 30, o + 30 + nl);
+    const dados = zb.subarray(o + 30 + nl + xl, o + 30 + nl + xl + tam);
+    assert.strictEqual(zb.readUInt16LE(o + 8), 0); assert.strictEqual(zlib.crc32(dados), zb.readUInt32LE(o + 14), nome);
+    noZip[nome] = dados; o += 30 + nl + xl + tam;
+  }
+  for (const n of fs.readdirSync(path.join(__dirname, "complemento"))) assert.ok(noZip[n] && noZip[n].equals(fs.readFileSync(path.join(__dirname, "complemento", n))), n);
+  assert.strictEqual(JSON.parse(noZip["manifest.json"]).manifest_version, 3);
   // arquivo estatico que cria sessao (Set-Cookie) nao vai para o cache compartilhado (a sessao iria para todas as TVs)
   await G("/public/build/sessao.js"); const sc2 = await G("/public/build/sessao.js");
   assert.strictEqual(comCookie, 2); assert.strictEqual(sc2.headers.get("x-proxy-cache"), null);

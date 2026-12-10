@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>GTI-UIT Interação: opções</title>
+<style>
+body{font:15px/1.5 system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 16px;color:#1f2937}
+h1{font-size:20px}textarea{width:100%;min-height:90px;font:14px ui-monospace,monospace;padding:8px;box-sizing:border-box}
+button{margin-top:10px;padding:8px 16px;font:inherit;cursor:pointer}.msg{margin-left:10px}.erro{color:#b91c1c}.ok{color:#047857}
+small{color:#6b7280}
+</style></head>
+<body>
+<h1>GTI-UIT Interação</h1>
+<p>Informe o endereço do painel, um por linha, exatamente como aparece na barra do navegador (ex.: <code>http://172.20.0.23:8080</code> ou <code>https://dashboard.exemplo.gov.br</code>).</p>
+<textarea id="paineis" spellcheck="false" aria-label="Endereços do painel"></textarea>
+<div><button id="salvar">Salvar</button><span id="msg" class="msg" role="status"></span></div>
+<p><small>O complemento só age nesses endereços e só enquanto o botão <b>Interação</b> estiver ligado na exibição. Depois de salvar, recarregue a página do painel.</small></p>
+<script src="opcoes.js"></script>
+</body></html>

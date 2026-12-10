@@ -37,6 +37,26 @@ for (const [rota, buf] of Object.entries(BRUTOS)) {
                     etag: '"' + crypto.createHash("sha1").update(corpo).digest("base64url").slice(0, 16) + '"',
                     csp: ext === ".html" ? csp(corpo.toString("utf8")) : null};
 }
+// Complemento "Interacao" (Chrome/Edge) para baixar e instalar na maquina da TV: zip montado uma vez, na subida,
+// com os arquivos de complemento/ (metodo "stored", sem compressao: os arquivos sao pequenos e o zip fica simples).
+function zipar(dir) {
+  const locais = [], centrais = []; let pos = 0;
+  for (const nome of fs.existsSync(dir) ? fs.readdirSync(dir).sort() : []) {
+    const dados = fs.readFileSync(path.join(dir, nome)), n = Buffer.from(nome), crc = zlib.crc32(dados);
+    const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(0x0800, 6);   // utf-8
+    h.writeUInt32LE(crc, 14); h.writeUInt32LE(dados.length, 18); h.writeUInt32LE(dados.length, 22); h.writeUInt16LE(n.length, 26);
+    h.writeUInt16LE(0x21, 12);   // data fixa (01/01/1980): o zip so muda quando os arquivos mudam
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(0x0800, 8);
+    c.writeUInt16LE(0x21, 14); c.writeUInt32LE(crc, 16); c.writeUInt32LE(dados.length, 20); c.writeUInt32LE(dados.length, 24);
+    c.writeUInt16LE(n.length, 28); c.writeUInt32LE(pos, 42);
+    locais.push(h, n, dados); centrais.push(c, n); pos += 30 + n.length + dados.length;
+  }
+  const central = Buffer.concat(centrais), fim = Buffer.alloc(22);
+  fim.writeUInt32LE(0x06054b50, 0); fim.writeUInt16LE(centrais.length / 2, 8); fim.writeUInt16LE(centrais.length / 2, 10);
+  fim.writeUInt32LE(central.length, 12); fim.writeUInt32LE(pos, 16);
+  return Buffer.concat([...locais, central, fim]);
+}
+const COMPLEMENTO = zipar(path.join(__dirname, "complemento"));
 // Cabecalhos de seguranca das paginas. CSP: so rodam os scripts do proprio painel (arquivos daqui e os blocos inline
 // conferidos pelo hash, calculado ao subir): um texto injetado numa pagina nao executa. Imagem, video e iframe podem vir
 // de qualquer http(s): e o que a pessoa cadastra nas areas. Ninguem embute o painel; nada de plugin/base/form externos.
@@ -105,6 +125,11 @@ const servidor = http.createServer((req, res) => {
   if (rota === "/api/proxies" && req.method === "GET") return json(res, 200, PROXY.estados(CFG_PROXY, proxies));   // saude dos proxies (sem token)
   if (/^\/api\/(conta|paineis|midia|admin)(\/|$)/.test(rota)) { CONTAS.rota(req, res, rota, ipCliente(req)); return; }
   if (req.method !== "GET" && req.method !== "HEAD") return json(res, 405, {erro: "metodo nao permitido"});
+  if (rota === "/complemento.zip") {
+    res.writeHead(200, {"Content-Type": "application/zip", "Content-Length": COMPLEMENTO.length, "Cache-Control": "no-cache",
+                        "Content-Disposition": 'attachment; filename="gti-uit-interacao.zip"', "X-Content-Type-Options": "nosniff"});
+    return res.end(req.method === "HEAD" ? undefined : COMPLEMENTO);
+  }
   const alvo = rota === "/" || rota === "/tv" ? "/index.html" : path.posix.normalize(rota);  // /tv: links antigos de TV abrem o painel
   if (alvo.includes("..")) return json(res, 403, {erro: "proibido"});
   servir(req, res, alvo, new URL(req.url, "http://x").searchParams.get("v") === VERSAO && alvo.endsWith(".js"));

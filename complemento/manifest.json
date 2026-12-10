@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "GTI-UIT Interação",
+  "version": "1.0.0",
+  "description": "Deixa o painel GTI-UIT mostrar, quando você liga o botão Interação, sites que bloqueiam ser abertos dentro de outra página (WhatsApp Web, Outlook, Google…). Só age na aba do painel.",
+  "permissions": ["declarativeNetRequest", "storage"],
+  "host_permissions": ["http://*/*", "https://*/*"],
+  "background": {"service_worker": "fundo.js"},
+  "content_scripts": [{"matches": ["http://*/*", "https://*/*"], "js": ["pagina.js"], "run_at": "document_start", "all_frames": false}],
+  "options_ui": {"page": "opcoes.html", "open_in_tab": true},
+  "minimum_chrome_version": "116"
+}
