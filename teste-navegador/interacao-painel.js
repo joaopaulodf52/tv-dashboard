@@ -1,13 +1,13 @@
 // Cenario do painel de verdade (server.js) com uma area apontando para um site que bloqueia iframe.
-module.exports = async ({aba, dorme, confere, SITE, CENARIO_PAINEL, fundo, abaId}) => {
+module.exports = async ({aba, dorme, confere, SITE, CENARIO_PAINEL, fundo, abaId, conectar}) => {
   const cfg = {layout: 2, mode: "display", tela: {resolucao: "auto", ajuste: "conter"},
                quadrants: [{links: [{url: SITE + "/bloqueado", duration: 600}]}, {links: [{url: SITE + "/bloqueado?b", duration: 600}]}, {links: []}, {links: []}]};
-  async function abrirPainel(origem, marca) {
+  async function abrirPainel(origem, marca, config = cfg) {
     const t = await aba(origem + "/?" + marca);
     await t.cmd("Page.enable");
     // escuta os avisos das paginas das areas (a CSP do painel nao vale para o script injetado pelo CDP)
     await t.cmd("Page.addScriptToEvaluateOnNewDocument", {source: `window.carregados = []; addEventListener("message", e => { if (e.data && e.data.carregou) carregados.push(e.data.carregou); });`});
-    await t.ev(`localStorage.setItem("gti-uit-config", ${JSON.stringify(JSON.stringify(cfg))}); 1`);
+    await t.ev(`localStorage.setItem("gti-uit-config", ${JSON.stringify(JSON.stringify(config))}); 1`);
     await t.cmd("Page.reload"); await dorme(3500);
     return t;
   }
@@ -28,7 +28,7 @@ module.exports = async ({aba, dorme, confere, SITE, CENARIO_PAINEL, fundo, abaId
   await p.ev(`document.querySelector("#b-extensao").click(); 1`); await dorme(300);
   const jan = await p.ev(`({aberta: !document.querySelector("#m-interacao").classList.contains("hidden"), texto: document.querySelector("#m-interacao").innerText})`);
   confere(jan.aberta && /Nenhum dado de login/.test(jan.texto) && /não passa pelo servidor|nem fica guardado/.test(jan.texto), "janela da extensão: diz que nenhum dado de login passa ou fica no servidor");
-  confere(/instalada.*1\.1\.0/i.test(jan.texto) && !/desatualizada/i.test(jan.texto), "janela da extensão: mostra instalada e a versão");
+  confere(new RegExp("instalada.*" + require("../complemento/manifest.json").version.replace(/\./g, "\\."), "i").test(jan.texto) && !/desatualizada/i.test(jan.texto), "janela da extensão: mostra instalada e a versão");
   await p.ev(`fecharModais(); 1`);
 
   // recarga automatica (deploy, servidor de volta) mantem a escolha desta aba
@@ -57,6 +57,43 @@ module.exports = async ({aba, dorme, confere, SITE, CENARIO_PAINEL, fundo, abaId
   const sem = await abrirPainel(CENARIO_PAINEL.replace("127.0.0.1", "localhost"), "s");   // origem fora das opcoes = sem complemento
   e = await clicar(sem);
   confere(!e.on && e.modal, "painel sem complemento: o botão abre a janela de instalação");
-  confere(await sem.ev(`!!document.querySelector('#m-interacao a[href="complemento.zip"]')`), "painel sem complemento: link para baixar o complemento");
+  confere(await sem.ev(`!!document.querySelector('#m-interacao a[href^="complemento.zip"]')`), "painel sem complemento: link para baixar o complemento");
   confere(/não detectada/i.test(await sem.ev(`document.querySelector("#mi-estado").innerText`)), "painel sem complemento: a janela diz que a extensão não foi detectada");
+  confere(/painel=/.test(await sem.ev(`document.querySelector("#mi-baixar").getAttribute("href")`)), "o download leva o endereço do painel");
+
+  // configuracao: link de site que so abre com a Interacao ganha a etiqueta; iniciar a exibicao avisa
+  const cfgW = {layout: 1, mode: "settings", tela: {resolucao: "auto", ajuste: "conter"},
+                quadrants: [{links: [{url: "https://web.whatsapp.com/", duration: 600}]}, {links: []}, {links: []}, {links: []}]};
+  const w = await abrirPainel(CENARIO_PAINEL, "w", cfgW);
+  confere(await w.ev(`!!document.querySelector('#areas .tag.interacao')`), "configuração: WhatsApp Web ganha a etiqueta da Interação");
+  await w.ev(`document.querySelector("#b-start").click(); 1`); await dorme(400);
+  confere(/Interação/.test(await w.ev(`document.querySelector("#toast").textContent`)), "iniciar com WhatsApp Web e a Interação desligada avisa do botão ✋");
+
+  // area com rotacao em uso (foco dentro dela): ligar a Interacao recarrega tambem essa area
+  const cfgR = {layout: 2, mode: "display", tela: {resolucao: "auto", ajuste: "conter"},
+                quadrants: [{links: [{url: SITE + "/bloqueado?r1", duration: 600}, {url: SITE + "/bloqueado?r2", duration: 600}]}, {links: [{url: SITE + "/bloqueado?r3", duration: 600}]}, {links: []}, {links: []}]};
+  const r = await abrirPainel(CENARIO_PAINEL, "r", cfgR);
+  const focar = () => r.ev(`document.querySelector("#display .cell .slot.on iframe").focus(); 1`);
+  await focar(); await dorme(800);
+  confere(await r.ev(`document.querySelector("#display .cell").classList.contains("pausado")`), "área com rotação em uso fica pausada");
+  e = await clicar(r);
+  confere(e.on && e.carregados === 2, "ligar a Interação recarrega também a área em uso");
+  await focar(); await dorme(800);
+  const sobre = await r.ev(`(() => { const a = document.querySelector(".cell.pausado .pausa").getBoundingClientRect(), b = document.querySelector("#selo-interacao").getBoundingClientRect();
+    return {ambos: a.width > 0 && b.width > 0, cruza: !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)}; })()`);
+  confere(sobre.ambos && !sobre.cruza, "o selo \"Interação ligada\" não cobre o aviso da área em uso");
+
+  // versao nova no servidor com alguem usando uma area: a recarga espera a area ser solta
+  await r.ev(`window.marca = 1; versaoAtual = "versao-velha"; conferirVersao().then(() => 1)`); await dorme(1200);
+  confere(await r.ev(`window.marca === 1`), "versão nova não recarrega a tela enquanto uma área está em uso");
+  await r.ev(`document.activeElement.blur(); 1`); await dorme(4000);
+  e = await estado(r);
+  confere(await r.ev(`window.marca === undefined`) && e.on && e.carregados >= 2, "soltou a área: recarrega e volta com a Interação ligada");
+
+  // extensao atualizada (↻ em chrome://extensions): as abas do painel recarregam sozinhas e a Interacao volta
+  await r.ev(`window.marca = 2; 1`);
+  await fundo.cmd("Runtime.evaluate", {expression: "setTimeout(() => chrome.runtime.reload(), 100); 1"});
+  await dorme(5000);
+  e = await estado(r);
+  confere(await r.ev(`window.marca === undefined`) && e.on && e.carregados >= 2, "extensão atualizada: o painel recarrega sozinho com a Interação ligada");
 };

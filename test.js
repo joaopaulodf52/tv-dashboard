@@ -84,6 +84,13 @@ const U = require("./public/util.js");
   // nome da midia guardada no navegador
   assert.strictEqual(U.nomeMidia("Vídeo da Recepção.MP4", 1), "1-video-da-recepcao.mp4");
   assert.strictEqual(U.nomeMidia("pagina.html", 1), null); assert.strictEqual(U.nomeMidia("semextensao", 1), null);
+  // sites que recusam abrir dentro de outra pagina: o painel avisa que so aparecem com a Interacao
+  for (const u of ["https://web.whatsapp.com/", "https://outlook.office.com/mail/", "https://outlook.office365.com/owa/", "https://outlook.live.com/mail/0/",
+                   "https://mail.google.com/mail/u/0/", "https://www.google.com/", "https://google.com/search?q=x", "https://teams.microsoft.com/v2/"])
+    assert.ok(U.precisaInteracao(u), u);
+  for (const u of ["https://www.google.com/maps/embed?pb=1", "https://www.youtube.com/watch?v=x", "http://10.0.0.1/zabbix", "midia/1-a.png",
+                   "https://outlook.office365.com/owa/calendar/abc/def/calendar.html", "https://web.whatsapp.com.exemplo.com/", "lixo", ""])
+    assert.ok(!U.precisaInteracao(u), u);
 
   for (const p of ["/../server.js", "/%2e%2e/server.js", "/..%2fserver.js"])  // nada fora de /public
     assert.notStrictEqual((await fetch(url(p))).status, 200, p);
@@ -210,13 +217,24 @@ const U = require("./public/util.js");
   const cz = await fetch(url("/complemento.zip"));
   assert.strictEqual(cz.status, 200); assert.strictEqual(cz.headers.get("content-type"), "application/zip");
   assert.match(cz.headers.get("content-disposition") || "", /attachment; filename="gti-uit-interacao\.zip"/);
-  const zb = Buffer.from(await cz.arrayBuffer()), noZip = {};
-  for (let o = 0; zb.readUInt32LE(o) === 0x04034b50;) {
-    const tam = zb.readUInt32LE(o + 18), nl = zb.readUInt16LE(o + 26), xl = zb.readUInt16LE(o + 28), nome = zb.toString("utf8", o + 30, o + 30 + nl);
-    const dados = zb.subarray(o + 30 + nl + xl, o + 30 + nl + xl + tam);
-    assert.strictEqual(zb.readUInt16LE(o + 8), 0); assert.strictEqual(zlib.crc32(dados), zb.readUInt32LE(o + 14), nome);
-    noZip[nome] = dados; o += 30 + nl + xl + tam;
-  }
+  const lerZip = zb => {
+    const arqs = {};
+    for (let o = 0; zb.readUInt32LE(o) === 0x04034b50;) {
+      const tam = zb.readUInt32LE(o + 18), nl = zb.readUInt16LE(o + 26), xl = zb.readUInt16LE(o + 28), nome = zb.toString("utf8", o + 30, o + 30 + nl);
+      const dados = zb.subarray(o + 30 + nl + xl, o + 30 + nl + xl + tam);
+      assert.strictEqual(zb.readUInt16LE(o + 8), 0); assert.strictEqual(zlib.crc32(dados), zb.readUInt32LE(o + 14), nome);
+      arqs[nome] = dados; o += 30 + nl + xl + tam;
+    }
+    return arqs;
+  };
+  const noZip = lerZip(Buffer.from(await cz.arrayBuffer()));
+  // baixada pelo painel, a extensao ja vem com o endereco dele (painel.json); so vale o endereco por onde o pedido chegou
+  const zipCom = async p => lerZip(Buffer.from(await (await fetch(url("/complemento.zip?painel=" + encodeURIComponent(p)))).arrayBuffer()));
+  const proprio = await zipCom(`http://127.0.0.1:${PORT}`);
+  assert.deepStrictEqual(JSON.parse(proprio["painel.json"]), {paineis: [`http://127.0.0.1:${PORT}`]});
+  assert.ok(proprio["manifest.json"].equals(noZip["manifest.json"]));
+  for (const p of ["https://evil.exemplo", `http://127.0.0.1:${PORT}/caminho`, "javascript:alert(1)", `ftp://127.0.0.1:${PORT}`, "x".repeat(300)])
+    assert.strictEqual((await zipCom(p))["painel.json"], undefined, p);
   const arqs = fs.readdirSync(path.join(__dirname, "complemento"), {recursive: true}).filter(n => fs.statSync(path.join(__dirname, "complemento", n)).isFile());
   assert.ok(arqs.includes(path.join("icones", "128.png")));
   assert.deepStrictEqual(Object.keys(noZip).sort(), arqs.map(n => n.split(path.sep).join("/")).sort());

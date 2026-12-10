@@ -17,7 +17,7 @@ function comPrazo(p, ms) {
 
 self.addEventListener("fetch", e => {
   const req = e.request, u = new URL(req.url);
-  if (req.method !== "GET" || u.origin !== location.origin || u.pathname.includes("/api/") || u.pathname.endsWith("/health")) return;
+  if (req.method !== "GET" || u.origin !== location.origin || u.pathname.includes("/api/") || u.pathname.endsWith("/health") || u.pathname.endsWith(".zip")) return;   // extensao: sempre do servidor
   // cada pagina com a sua copia: "/" e "/tv" sao o mesmo painel; o manual tem a dele (nao pode sobrescrever o painel)
   const pagina = req.mode === "navigate";
   const chave = !pagina ? req : /\/(tv\/?)?$/.test(u.pathname) ? "./" : u.pathname;

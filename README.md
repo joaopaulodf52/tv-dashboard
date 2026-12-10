@@ -290,6 +290,8 @@ Esses não se liberam no sistema nem pelo proxy (bloqueiam login por intermediá
 
 - regra de sessão do `declarativeNetRequest` por aba (`tabIds`, `resourceTypes: ["sub_frame"]`) que remove `X-Frame-Options` e `Content-Security-Policy` das páginas dentro das áreas; selo **ON** no ícone; recarregar, sair do painel para outro endereço ou fechar a aba desliga;
 - a ponte (`pagina.js`) é registrada por `chrome.scripting` só nos endereços das opções; a página fala com ela por eventos no `document`; um iframe ou outro site não liga;
+- o download do painel (`/complemento.zip?painel=<origem>`) leva `painel.json` com o endereço do painel, só se o host for o mesmo do pedido: a extensão instalada já sabe onde agir. Ao instalar ou atualizar, ela recarrega as abas do painel (na atualização a ponte antiga fica órfã);
+- recarga da tela inteira (deploy, painel alterado em outra TV, proxies da conta) espera a área em uso (foco num iframe) ser solta, no máximo 30 min;
 - recargas automáticas da TV religam a Interação de quem ligou naquela aba (`sessionStorage`); aba nova começa desligada;
 - nenhum dado de login passa pelo servidor nem fica guardado nele: dito na janela de download, nas opções e no manual;
 - fora da loja do Chrome, só "Carregar sem compactação" (Modo do desenvolvedor). Teste no Chromium headless: `sh teste-navegador/roda.sh` (sem rede externa).
