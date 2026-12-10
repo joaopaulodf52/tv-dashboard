@@ -446,7 +446,8 @@ function criar(dadosDir, log = console.log, opcoes = {}) {
           const k = `${s.id}/${pid}`; if (!ouvintes.has(k)) ouvintes.set(k, new Set());
           ouvintes.get(k).add(res);
           const vivo = setInterval(() => res.write(": ok\n\n"), 25e3);
-          req.on("close", () => { clearInterval(vivo); const l = ouvintes.get(k); if (l) { l.delete(res); if (!l.size) ouvintes.delete(k); } });
+          // res, nao req: o "close" do pedido e o fim da leitura dele; o da resposta e a tela desconectando
+          res.on("close", () => { clearInterval(vivo); const l = ouvintes.get(k); if (l) { l.delete(res); if (!l.size) ouvintes.delete(k); } });
           return true;
         }
         if (extra === "versoes" && req.method === "GET") return json(res, 200, {versoes: [{t: p.t, cfg: p.cfg, atual: true}, ...p.versoes]}), true;

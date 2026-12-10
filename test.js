@@ -66,7 +66,7 @@ const U = require("./public/util.js");
   assert.strictEqual(salvo.mode, "display"); assert.strictEqual(salvo.layout, 2);
   // vertical (TV em pe): 1 a 3 areas empilhadas; 4 areas nao tem versao vertical; divY2 so nas 3 empilhadas e abaixo de divY
   const v3 = U.normalizar({layout: 3, tela: {vertical: true, resolucao: "1080x1920", divY: .3, divY2: .7}});
-  assert.deepStrictEqual(v3.tela, {resolucao: "1080x1920", ajuste: "conter", vertical: true, divY: .3, divY2: .7});
+  assert.deepStrictEqual(v3.tela, {resolucao: "1080x1920", ajuste: "preencher", vertical: true, divY: .3, divY2: .7});
   assert.strictEqual(U.normalizar({layout: 5, tela: {vertical: true}}).tela.vertical, true);
   assert.strictEqual(U.normalizar({layout: 7, tela: {vertical: true}}).layout, 4);   // no maximo 6 areas
   // formas (variacoes de cada numero de areas): a escolhida fica se combina com o numero e a orientacao; a padrao nao e gravada
@@ -93,7 +93,7 @@ const U = require("./public/util.js");
   assert.strictEqual(salvo.extra, undefined);                    // campo desconhecido descartado
   assert.deepStrictEqual(salvo.tela, {resolucao: "3840x2160", ajuste: "esticar"});
   assert.strictEqual(U.normalizar({tela: {resolucao: "999x1", ajuste: "x"}}).tela.resolucao, "auto");
-  assert.deepStrictEqual(U.normalizar({tela: {divX: 0.3333, divY: 2}}).tela, {resolucao: "auto", ajuste: "conter", divX: 0.333});  // divisoria; fora de 0,1-0,9 cai
+  assert.deepStrictEqual(U.normalizar({tela: {divX: 0.3333, divY: 2}}).tela, {resolucao: "auto", ajuste: "preencher", divX: 0.333});  // divisoria; fora de 0,1-0,9 cai
   assert.strictEqual(salvo.quadrants.length, 6);                 // sempre 6 areas (o maximo das formas)
   assert.deepStrictEqual(salvo.quadrants[0].links[0], {title: "Zabbix", url: "http://10.0.0.1/", duration: 5, zoom: 100});  // minimo 5 s
   assert.strictEqual(salvo.quadrants[0].links[1].duration, 30);
@@ -145,6 +145,14 @@ const U = require("./public/util.js");
   assert.deepStrictEqual(U.encaixe(960, 540, 1920, 1080, "conter"), {sx: .5, sy: .5, ox: 0, oy: 0});
   const alta = U.encaixe(800, 1000, 1920, 1080, "conter");        // area alta (layout 3): centraliza na vertical
   assert.ok(alta.sx === alta.sy && alta.ox === 0 && alta.oy > 0);
+  // preencher: area larga (1 grande em cima) e area alta ganham pagina na proporcao delas, na escala do conter, sem faixa
+  for (const [aw, ah] of [[1200, 400], [800, 1000], [960, 540]]) {
+    const [vw, vh] = U.virtualPreencher(aw, ah, 1920, 1080), e = U.encaixe(aw, ah, vw, vh, "conter");
+    assert.ok(Math.abs(e.ox) < 1 && Math.abs(e.oy) < 1 && Math.abs(e.sx - e.sy) < 1e-9, `${aw}x${ah}: sem faixa e sem distorcer`);
+    assert.ok(Math.abs(e.sx - Math.min(aw / 1920, ah / 1080)) < 1e-9, "mesma escala do conter (letras do mesmo tamanho)");
+  }
+  assert.deepStrictEqual(U.virtualPreencher(1200, 400, 1920, 1080), [3240, 1080]);
+  assert.strictEqual(U.normalizar({tela: {ajuste: "preencher"}}).tela.ajuste, "preencher");
   const est = U.encaixe(800, 1000, 1920, 1080, "esticar");
   assert.ok(Math.abs(est.sx * 1920 - 800) < 1e-9 && Math.abs(est.sy * 1080 - 1000) < 1e-9);
 
@@ -551,8 +559,10 @@ const U = require("./public/util.js");
   if (cf.exceto.length) assert.strictEqual(PXP.ipCliente({socket: {remoteAddress: cf.exceto[0]}, headers: {"x-forwarded-for": "203.0.113.9"}}, cf), cf.exceto[0]);
   assert.strictEqual(PXP.ipCliente({socket: {remoteAddress: "10.20.0.50"}, headers: {"x-forwarded-for": "203.0.113.9"}}, cf), "10.20.0.50");
   // SSE: no maximo 60 telas por conta (1500 conexoes de uma conta somavam ~30 MB)
-  const abS = new AbortController(), sse = await Promise.all(Array.from({length: 62}, () => fetch(url(`/api/paineis/${pPol.id}/eventos`), {headers: {Cookie: dcCk}, signal: abS.signal}).then(r => r.status)));
-  assert.strictEqual(sse.filter(x => x === 200).length, 60); assert.strictEqual(sse.filter(x => x === 429).length, 2); abS.abort();
+  const abS = new AbortController(), sse = await Promise.all(Array.from({length: 62}, () => fetch(url(`/api/paineis/${pPol.id}/eventos`), {headers: {Cookie: dcCk}, signal: abS.signal})));
+  // guarda as respostas (nao so o status): resposta sem referencia e fechada pelo coletor de lixo do fetch, a conexao cai
+  // e o servidor libera a vaga; dai entravam mais de 60 de vez em quando
+  assert.strictEqual(sse.filter(x => x.status === 200).length, 60); assert.strictEqual(sse.filter(x => x.status === 429).length, 2); abS.abort();
 
   // ---------- dados das contas em disco: paineis e sessoes sobrevivem ao reinicio do servidor ----------
   const rec = conta(outro);
