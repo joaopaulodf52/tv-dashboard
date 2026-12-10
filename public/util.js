@@ -88,25 +88,86 @@
     return {sx, sy, ox: (aw - vw * sx) / 2, oy: (ah - vh * sy) / 2};
   }
 
+  // Formas de tela: arvore de divisoes. c(chaves, ...filhos) = colunas, r(chaves, ...filhos) = linhas, A = uma area.
+  // As areas sao numeradas na ordem de leitura (esquerda->direita, cima->baixo), igual as formas antigas (grade 2x2 em linhas).
+  // chaves = divisorias do no (fracao acumulada da largura/altura dele); a mesma chave em dois nos e uma divisoria so
+  // (na grade, a linha do meio atravessa as duas colunas). pad = posicao padrao de cada divisoria.
+  const A = 0, c = (k, ...f) => ({d: "c", k, f}), r = (k, ...f) => ({d: "r", k, f});
+  const FORMAS = {
+    h1: {n: 1, nome: "Uma área", sub: "Tela inteira", arv: A},
+    h2: {n: 2, nome: "Duas áreas", sub: "Lado a lado", arv: c(["divX"], A, A)},
+    h2r: {n: 2, nome: "Duas áreas", sub: "Uma sobre a outra", arv: r(["divY"], A, A)},
+    h3: {n: 3, nome: "Três áreas", sub: "1 grande à esquerda + 2", arv: c(["divX"], A, r(["divY"], A, A)), pad: {divX: 1.25 / 2.25}},
+    h3d: {n: 3, nome: "Três áreas", sub: "2 + 1 grande à direita", arv: c(["divX"], r(["divY"], A, A), A), pad: {divX: 1 / 2.25}},
+    h3t: {n: 3, nome: "Três áreas", sub: "1 grande em cima + 2", arv: r(["divY"], A, c(["divX"], A, A)), pad: {divY: .6}},
+    h3b: {n: 3, nome: "Três áreas", sub: "2 em cima + 1 grande", arv: r(["divY"], c(["divX"], A, A), A), pad: {divY: .4}},
+    h3c: {n: 3, nome: "Três áreas", sub: "Três colunas", arv: c(["divX", "divX2"], A, A, A)},
+    h4: {n: 4, nome: "Quatro áreas", sub: "Grade 2 × 2", arv: r(["divY"], c(["divX"], A, A), c(["divX"], A, A))},
+    h4l: {n: 4, nome: "Quatro áreas", sub: "1 grande + 3 à direita", arv: c(["divX"], A, r(["divY", "divY2"], A, A, A)), pad: {divX: .7}},
+    h4t: {n: 4, nome: "Quatro áreas", sub: "1 grande + 3 embaixo", arv: r(["divY"], A, c(["divX", "divX2"], A, A, A)), pad: {divY: .68}},
+    h4c: {n: 4, nome: "Quatro áreas", sub: "Quatro colunas", arv: c(["divX", "divX2", "divX3"], A, A, A, A)},
+    h5: {n: 5, nome: "Cinco áreas", sub: "1 grande + 4 em grade", arv: c(["divX"], A, r(["divY"], c(["divX2"], A, A), c(["divX2"], A, A)))},
+    h5t: {n: 5, nome: "Cinco áreas", sub: "2 em cima + 3 embaixo", arv: r(["divY"], c(["divX"], A, A), c(["divX2", "divX3"], A, A, A))},
+    h6: {n: 6, nome: "Seis áreas", sub: "Grade 3 × 2", arv: r(["divY"], c(["divX", "divX2"], A, A, A), c(["divX", "divX2"], A, A, A))},
+    h6l: {n: 6, nome: "Seis áreas", sub: "1 grande + 5 em volta", arv: r(["divY"], c(["divX"], A, r(["divY2"], A, A)), c(["divX2", "divX3"], A, A, A)), pad: {divY: 2 / 3, divX: 2 / 3}},
+    v1: {n: 1, v: true, nome: "Uma área", sub: "Tela inteira, em pé", arv: A},
+    v2: {n: 2, v: true, nome: "Duas áreas", sub: "Uma sobre a outra", arv: r(["divY"], A, A)},
+    v3: {n: 3, v: true, nome: "Três áreas", sub: "Uma sobre a outra", arv: r(["divY", "divY2"], A, A, A)},
+    v3t: {n: 3, v: true, nome: "Três áreas", sub: "1 grande em cima + 2 lado a lado", arv: r(["divY"], A, c(["divX"], A, A)), pad: {divY: .6}},
+    v3b: {n: 3, v: true, nome: "Três áreas", sub: "2 lado a lado + 1 grande", arv: r(["divY"], c(["divX"], A, A), A), pad: {divY: .4}},
+    v4: {n: 4, v: true, nome: "Quatro áreas", sub: "Uma sobre a outra", arv: r(["divY", "divY2", "divY3"], A, A, A, A)},
+    v4g: {n: 4, v: true, nome: "Quatro áreas", sub: "Grade 2 × 2", arv: r(["divY"], c(["divX"], A, A), c(["divX"], A, A))},
+    v5: {n: 5, v: true, nome: "Cinco áreas", sub: "1 grande em cima + 4 em grade", arv: r(["divY", "divY2"], A, c(["divX"], A, A), c(["divX"], A, A)), pad: {divY: .44, divY2: .72}},
+    v6: {n: 6, v: true, nome: "Seis áreas", sub: "Grade 2 × 3", arv: r(["divY", "divY2"], c(["divX"], A, A), c(["divX"], A, A), c(["divX"], A, A))},
+  };
+  // forma de cada numero de areas quando a configuracao nao diz (as que ja existiam antes das variacoes)
+  const formaPadrao = (n, v) => (v ? "v" : "h") + (v && n === 4 ? "4g" : n);
+  // forma em uso: a escolhida, se combina com o numero de areas e a orientacao; senao a padrao
+  function formaDe(c) {
+    const v = !!(c.tela && c.tela.vertical), f = c.tela && c.tela.forma;
+    return Object.prototype.hasOwnProperty.call(FORMAS, f) && FORMAS[f].n === c.layout && !!FORMAS[f].v === v ? f : formaPadrao(c.layout, v);
+  }
+  // divisorias de uma forma: [[chaves de um no], ...] (sem repetir as compartilhadas) e a posicao padrao de cada uma
+  function divisorias(id) {
+    const grupos = [], pad = {}, vistos = new Set();
+    (function anda(no) {
+      if (!no) return;
+      if (!vistos.has(no.k.join())) { vistos.add(no.k.join()); grupos.push(no.k); }
+      no.k.forEach((k, i) => { if (pad[k] === undefined) pad[k] = (FORMAS[id].pad && FORMAS[id].pad[k]) ?? (i + 1) / (no.k.length + 1); });
+      no.f.forEach(anda);
+    })(FORMAS[id].arv);
+    return {grupos, pad};
+  }
+
   // Configuracao: aceita so o formato esperado; o que vier a mais e descartado, o que faltar volta ao padrao.
   // Vale para o que esta guardado no navegador e para o que vem do servidor (painel da conta).
   const RESOLUCOES = ["auto", "1280x720", "1920x1080", "2560x1440", "3840x2160", "1080x1920", "2160x3840"];   // os dois ultimos: TV em pe
-  const padrao = () => ({layout: 4, mode: "settings", tela: {resolucao: "auto", ajuste: "conter"}, quadrants: [0, 1, 2, 3].map(() => ({links: []}))});
+  const AREAS = 6;   // maximo de areas de uma forma
+  const padrao = () => ({layout: 4, mode: "settings", tela: {resolucao: "auto", ajuste: "conter"}, quadrants: Array.from({length: AREAS}, () => ({links: []}))});
   function normalizar(c) {
     if (!c || typeof c !== "object" || Array.isArray(c)) throw new Error("a configuracao precisa ser um objeto");
-    const layout = [1, 2, 3, 4].includes(Number(c.layout)) ? Number(c.layout) : 4;
+    const layout = Number(c.layout) >= 1 && Number(c.layout) <= AREAS && Number.isInteger(Number(c.layout)) ? Number(c.layout) : 4;
     const mode = c.mode === "display" ? "display" : "settings";
     const t = c.tela && typeof c.tela === "object" ? c.tela : {};
     const tela = {resolucao: RESOLUCOES.includes(String(t.resolucao)) ? String(t.resolucao) : "auto",
                   ajuste: t.ajuste === "esticar" ? "esticar" : "conter"};
-    // vertical: TV ou monitor em pe, areas uma sobre a outra (1, 2 ou 3)
-    if (t.vertical === true && layout <= 3) tela.vertical = true;
-    // divisorias arrastadas na exibicao: fracao da largura (divX) e da altura (divY; divY2 = 2a divisoria das 3 empilhadas)
-    for (const k of ["divX", "divY", "divY2"]) { const v = Number(t[k]); if (v >= 0.1 && v <= 0.9) tela[k] = Math.round(v * 1000) / 1000; }
-    if (!(tela.vertical && layout === 3)) delete tela.divY2;
-    else if (tela.divY2 !== undefined && tela.divY2 - (tela.divY ?? 1 / 3) < 0.095) delete tela.divY2;   // 0.095: arredondamento de 0.1
+    // vertical: TV ou monitor em pe; so vale se ha forma em pe com esse numero de areas
+    if (t.vertical === true && Object.values(FORMAS).some(f => f.v && f.n === layout)) tela.vertical = true;
+    const forma = formaDe({layout, tela: {vertical: tela.vertical, forma: t.forma}});
+    if (forma === t.forma && forma !== formaPadrao(layout, !!tela.vertical)) tela.forma = forma;
+    // divisorias arrastadas na exibicao: so as da forma, de 0,1 a 0,9; no mesmo no, cada uma 0,1 depois da anterior
+    // (0,095: arredondamento de 0,1); a que cruzaria a anterior cai e volta ao padrao
+    const {grupos, pad} = divisorias(forma);
+    for (const g of grupos) {
+      let antes = 0;
+      for (const k of g) {
+        const v = Number(t[k]);
+        if (v >= 0.1 && v <= 0.9 && v - antes >= 0.095) tela[k] = Math.round(v * 1000) / 1000;
+        antes = tela[k] ?? pad[k];
+      }
+    }
     const qs = Array.isArray(c.quadrants) ? c.quadrants : [];
-    const quadrants = [0, 1, 2, 3].map(i => ({
+    const quadrants = Array.from({length: AREAS}, (_, i) => ({
       links: (Array.isArray(qs[i] && qs[i].links) ? qs[i].links : []).slice(0, 100).map(l => ({
         title: String((l && l.title) || "").slice(0, 120),
         // um segundo "?" no link (erro comum ao colar parametros) vira "&": senao o parametro vira parte do anterior
@@ -137,7 +198,7 @@
     return !/^\/maps\/embed|\/calendar\.html$/i.test(u.pathname);
   }
 
-  const api = {viaProxy, normalizar, padrao, nomeMidia, paraEmbed, lerTempo, mostrarTempo, urlOk, tipoMidia, encaixe, precisaInteracao};
+  const api = {viaProxy, normalizar, padrao, FORMAS, formaDe, divisorias, AREAS, nomeMidia, paraEmbed, lerTempo, mostrarTempo, urlOk, tipoMidia, encaixe, precisaInteracao};
   if (typeof module !== "undefined") module.exports = api;
   else Object.assign(raiz, api);
 })(this);

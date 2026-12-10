@@ -1,6 +1,6 @@
 # GTI-UIT · Painéis de monitoramento
 
-Tela de NOC para TVs e monitores da Codevasf. A tela é dividida em até 4 áreas, e cada área reveza sozinha entre links cadastrados (Zabbix, Grafana, GLPI...). Cada link tem o seu próprio tempo de exibição.
+Tela de NOC para TVs e monitores da Codevasf. A tela é dividida em até 6 áreas, com várias arrumações para cada número (deitada ou em pé), e cada área reveza sozinha entre links cadastrados (Zabbix, Grafana, GLPI...). Cada link tem o seu próprio tempo de exibição.
 
 - **Sem dependências:** o servidor usa só o módulo `http` do Node, e o front-end é um único `public/index.html`.
 - **Aberto, sem login obrigatório:** sem entrar, links, configuração (`localStorage`) e imagens/vídeos (IndexedDB) ficam só no navegador de quem cadastrou; outra pessoa, ou outro navegador, abre o painel vazio.
