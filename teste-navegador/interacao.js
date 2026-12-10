@@ -52,6 +52,7 @@ async function conectar(wsUrl) {
   const cmd = (method, params = {}) => new Promise(ok => { const i = ++n; pend[i] = ok; ws.send(JSON.stringify({id: i, method, params})); });
   const ev = async x => {
     const r = await cmd("Runtime.evaluate", {expression: x, awaitPromise: true, returnByValue: true});
+    if (r.error) throw new Error("CDP: " + r.error.message + " em " + x.slice(0, 80));
     if (r.result.exceptionDetails) throw new Error("JS: " + (r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text));
     return r.result.result.value;
   };
@@ -61,7 +62,8 @@ async function aba(url) {
   const t = await (await fetch(`http://127.0.0.1:9222/json/new?${encodeURIComponent(url)}`, {method: "PUT"})).json();
   const c = await conectar(t.webSocketDebuggerUrl);
   await c.cmd("Runtime.enable");
-  for (let i = 0; i < 50 && (await c.ev("document.readyState")) !== "complete"; i++) await dorme(100);
+  // logo depois de criada a aba pode ainda nao ter contexto de JS: tenta de novo
+  for (let i = 0; i < 50; i++) { try { if ((await c.ev("document.readyState")) === "complete") break; } catch {} await dorme(100); }
   return Object.assign(c, {id: t.id});
 }
 // carrega um iframe e diz se a pagina dele rodou (avisou o painel) em ate 1,5 s
@@ -133,7 +135,7 @@ const confere = (cond, msg) => { assert.ok(cond, msg); ok.push(msg); console.log
   confere((await a.ev(`pedir("estado")`)).ligado === false, "recarregar a página desliga");
   confere(!(await carrega(a, SITE + "/bloqueado", "bloqueado")), "recarregada: bloqueia de novo");
 
-  if (CENARIO_PAINEL) await require("./interacao-painel.js")({aba, carrega: null, dorme, confere, SITE, CENARIO_PAINEL});
+  if (CENARIO_PAINEL) await require("./interacao-painel.js")({aba, dorme, confere, SITE, CENARIO_PAINEL, fundo, abaId});
   console.log(`\nok: ${ok.length} verificações do complemento passaram`);
   process.exit(0);
 })().catch(e => { console.error("FALHOU:", e.message); process.exit(1); });

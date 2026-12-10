@@ -66,15 +66,19 @@ async function tratarInterno(m) {
   }
   return {ok: false, erro: "pedido desconhecido"};
 }
+// Pedidos em fila, na ordem de chegada: ao recarregar o painel, o "reset" do comeco da pagina e o "ligar" logo depois
+// nao podem se cruzar (o ligar consulta as opcoes antes de aplicar e o reset chegaria por ultimo, desligando)
+let pedidos = Promise.resolve();
+const emFila = fn => { const p = pedidos.then(fn); pedidos = p.catch(() => {}); return p; };
 chrome.runtime.onMessage.addListener((m, sender, responder) => {
   m = m || {};
-  const p = sender.tab ? tratarPagina(m, sender) : sender.id === chrome.runtime.id ? tratarInterno(m) : Promise.resolve({ok: false});
+  const p = emFila(() => sender.tab ? tratarPagina(m, sender) : sender.id === chrome.runtime.id ? tratarInterno(m) : {ok: false});
   p.then(responder, e => responder({ok: false, erro: String((e && e.message) || e)}));
   return true;   // resposta assincrona
 });
 
 // aba ligada que vai para outro endereco (link, digitou na barra): desliga na hora
-chrome.tabs.onUpdated.addListener(async (aba, info) => { if (info.url && !(await ehPainel(info.url))) aplicar(aba, false).catch(() => {}); });
+chrome.tabs.onUpdated.addListener((aba, info) => { if (info.url) emFila(async () => { if (!(await ehPainel(info.url))) await aplicar(aba, false); }).catch(() => {}); });
 chrome.tabs.onRemoved.addListener(aba => dnr.updateSessionRules({removeRuleIds: [aba]}).catch(() => {}));
 chrome.storage.onChanged.addListener(m => { if (m.paineis) registrarPonte(); });
 chrome.runtime.onStartup.addListener(registrarPonte);
