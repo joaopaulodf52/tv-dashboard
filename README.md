@@ -94,7 +94,7 @@ Numa área pequena, um dashboard responsivo se reorganiza, aperta e corta. Para 
 - **Zoom na hora:** clique dentro da área e use **Ctrl +**, **Ctrl −** ou **Ctrl 0**. É o zoom do próprio navegador e não fica salvo.
 - **Digitar, por exemplo para fazer login:** clique dentro da área e digite normalmente.
   - Enquanto o foco estiver nela, a área **pausa a rotação**, mostra a faixa "Em uso: rotação pausada" e ganha borda âmbar, para a página não trocar no meio do login. As outras áreas continuam girando.
-  - Clique no selo amarelo "⏸ Em uso" (ou fora da área) para retomar a rotação. Depois de 5 min parada, ela retoma sozinha.
+  - Clique no selo amarelo "⏸ Em uso" (ou fora da área) para retomar a rotação. Depois de 5 min parada, ela retoma sozinha (30 min com a Interação ligada: quem usa WhatsApp ou Outlook não é tirado do site).
 
 ## Imagens e vídeos
 
@@ -289,12 +289,14 @@ Para conferir um site: `curl -sI http://site | grep -i -E "x-frame|frame-ancesto
 Esses não se liberam no sistema nem pelo proxy (bloqueiam login por intermediário, e as sessões passariam pelo servidor). A extensão `complemento/` (Chrome/Edge, Manifest V3), baixada pelo botão **Extensão** do painel (`/complemento.zip`; a versão sai em `/api/info` → `extensao`), faz isso no navegador da TV, só quando a pessoa liga a **Interação** (botão ✋ da exibição ou ícone da extensão):
 
 - regra de sessão do `declarativeNetRequest` por aba (`tabIds`, `resourceTypes: ["sub_frame"]`) que remove `X-Frame-Options` e `Content-Security-Policy` das páginas dentro das áreas; selo **ON** no ícone; recarregar, sair do painel para outro endereço ou fechar a aba desliga;
+- cookies de terceiros: enquanto alguma aba do painel está ligada, `chrome.contentSettings.cookies` libera os cookies dos sites dentro do endereço do painel (`secondaryPattern` = origem do painel), como o "Cookies de terceiros: Permitir" do cadeado; a exceção é refeita a cada troca e apagada quando nenhuma aba está ligada e ao reiniciar o navegador. Política da empresa que bloqueia cookies de terceiros pode prevalecer;
 - a ponte (`pagina.js`) é registrada por `chrome.scripting` só nos endereços das opções; a página fala com ela por eventos no `document`; um iframe ou outro site não liga;
 - o download do painel (`/complemento.zip?painel=<origem>`) leva `painel.json` com o endereço do painel, só se o host for o mesmo do pedido: a extensão instalada já sabe onde agir. Ao instalar ou atualizar, ela recarrega as abas do painel (na atualização a ponte antiga fica órfã);
 - recarga da tela inteira (deploy, painel alterado em outra TV, proxies da conta) espera a área em uso (foco num iframe) ser solta, no máximo 30 min;
 - recargas automáticas da TV religam a Interação de quem ligou naquela aba (`sessionStorage`); aba nova começa desligada;
 - nenhum dado de login passa pelo servidor nem fica guardado nele: dito na janela de download, nas opções e no manual;
-- fora da loja do Chrome, só "Carregar sem compactação" (Modo do desenvolvedor). Teste no Chromium headless: `sh teste-navegador/roda.sh` (sem rede externa).
+- ligar a Interação com a extensão mais velha que a servida avisa para atualizar;
+- fora da loja do Chrome, só "Carregar sem compactação" (Modo do desenvolvedor). Teste no Chromium headless: `sh teste-navegador/roda.sh` (sem rede externa, com cookies de terceiros bloqueados).
 
 ## Confiabilidade na TV
 
@@ -317,7 +319,7 @@ Sem conta, o servidor não guarda nada de quem usa: cada navegador tem os seus p
 
 - **Tamanho das áreas:** com o mouse em movimento aparecem as divisórias entre as áreas; arraste para aumentar ou diminuir (fica salvo). Duplo clique volta ao padrão.
 - **Barra e progresso:** só aparecem com o mouse em movimento; a troca acontece sozinha no tempo definido, sem aviso na tela.
-- **Navegar / fazer login num painel:** clique na área (com o mouse parado há um tempo, o 1º clique seleciona a área e o seguinte já cai no campo) e use normalmente. A rotação daquela área pausa enquanto você usa; o selo amarelo "⏸ Em uso" volta à rotação (sozinha após 5 min).
+- **Navegar / fazer login num painel:** clique na área (com o mouse parado há um tempo, o 1º clique seleciona a área e o seguinte já cai no campo) e use normalmente. A rotação daquela área pausa enquanto você usa; o selo amarelo "⏸ Em uso" volta à rotação (sozinha após 5 min; 30 min com a Interação ligada).
 - **Botões de cada área** (na barra de baixo): ↻ atualiza a área; ↗ abre o link numa aba nova. Use a aba nova para fazer login quando o sistema não deixa entrar dentro do iframe; depois de logado, atualize a área.
 - Login dentro do iframe depende do sistema: Grafana precisa de `allow_embedding = true` (e `cookie_samesite = none` + HTTPS se o painel estiver em outro domínio); Zabbix precisa liberar o X-Frame-Options em *Administração → Geral → Outros*. Pelo [Proxy de dashboards](#proxy-de-dashboards) nada disso é necessário.
 

@@ -31,6 +31,11 @@ http.createServer((req, res) => {
   if (req.url.startsWith("/login")) {   // redirecionamento de login para outra pagina que tambem bloqueia
     res.writeHead(302, {Location: "/bloqueado?depois-do-login"}); return res.end();
   }
+  if (req.url.startsWith("/cookie")) {   // site que guarda login em cookie: diz se o cookie dele voltou
+    const tem = /(^|; )gti=1/.test(req.headers.cookie || "");
+    res.writeHead(200, {"Content-Type": "text/html", ...(tem ? {} : {"Set-Cookie": "gti=1; SameSite=None; Secure; Path=/; Max-Age=600"})});
+    return res.end(avisa(tem ? "cookie-sim" : "cookie-nao"));
+  }
   if (req.url.startsWith("/atacante")) {   // site dentro de uma area tentando ligar a Interacao do painel
     res.writeHead(200, {"Content-Type": "text/html"});
     return res.end(`<!doctype html><body><script>
@@ -62,14 +67,24 @@ async function aba(url) {
   const t = await (await fetch(`http://127.0.0.1:9222/json/new?${encodeURIComponent(url)}`, {method: "PUT"})).json();
   const c = await conectar(t.webSocketDebuggerUrl);
   await c.cmd("Runtime.enable");
-  // logo depois de criada a aba pode ainda nao ter contexto de JS: tenta de novo
-  for (let i = 0; i < 50; i++) { try { if ((await c.ev("document.readyState")) === "complete") break; } catch {} await dorme(100); }
+  // logo depois de criada a aba pode ainda nao ter contexto de JS, ou ainda estar no about:blank inicial (que ja
+  // esta "complete" e nega o localStorage): espera a pagina pedida carregar
+  const origem = new URL(url).origin;
+  for (let i = 0; i < 50; i++) { try { if ((await c.ev(`document.readyState === "complete" && location.origin === ${JSON.stringify(origem)}`))) break; } catch {} await dorme(100); }
   return Object.assign(c, {id: t.id});
 }
 // carrega um iframe e diz se a pagina dele rodou (avisou o painel) em ate 1,5 s
 async function carrega(c, src, nome) {
   await c.ev(`carregados.length = 0; quadro(${JSON.stringify(src)}); 1`);
   for (let i = 0; i < 15; i++) { await dorme(100); if ((await c.ev("carregados")).includes(nome)) return true; }
+  return false;
+}
+// o site da area recebe de volta o cookie que guardou? (duas cargas: a 1a grava, a 2a manda; o Chromium do teste
+// bloqueia cookies de terceiros, como navegador com a opcao ligada ou gerenciado pela empresa)
+async function usaCookie(c) {
+  await carrega(c, SITE + "/cookie?1", "cookie-");
+  await c.ev(`carregados.length = 0; quadro(${JSON.stringify(SITE + "/cookie?2")}); 1`);
+  for (let i = 0; i < 15; i++) { await dorme(100); const l = await c.ev("carregados"); if (l.length) return l.includes("cookie-sim"); }
   return false;
 }
 const pronto = async c => { for (let i = 0; i < 20; i++) { if (await c.ev("document.documentElement.dataset.gtiInteracao || ''")) return true; await dorme(100); } return false; };
@@ -86,6 +101,8 @@ const confere = (cond, msg) => { assert.ok(cond, msg); ok.push(msg); console.log
   }
   confere(sw, "complemento carregado no navegador");
   const fundo = await conectar(sw.webSocketDebuggerUrl);
+  // service worker recem-subido: as APIs da extensao (chrome.storage...) podem ainda nao estar ligadas
+  for (let i = 0; i < 50; i++) { try { if (await fundo.ev(`!!(chrome.storage && chrome.storage.local)`)) break; } catch {} await dorme(100); }
   // baixada do painel (painel.json no zip): ao instalar ja guarda o endereco dele e nao pede para configurar
   if (CENARIO_PAINEL) {
     let iniciais = [];
@@ -106,10 +123,12 @@ const confere = (cond, msg) => { assert.ok(cond, msg); ok.push(msg); console.log
   confere(await pronto(a), "o painel autorizado detecta o complemento");
   confere(!(await carrega(a, SITE + "/bloqueado", "bloqueado")), "desligado: o site que bloqueia continua bloqueado (como hoje)");
   confere((await a.ev(`pedir("estado")`)).ligado === false, "começa desligado");
+  confere(!(await usaCookie(a)), "desligado: o site da área não recebe os próprios cookies (cookies de terceiros bloqueados, como hoje)");
   const r = await a.ev(`pedir("ligar")`);
   confere(r.ok && r.ligado, "ligar responde ligado");
   confere(await carrega(a, SITE + "/bloqueado", "bloqueado"), "ligado: o site que bloqueia aparece na área");
   confere(await carrega(a, SITE + "/login", "bloqueado"), "ligado: vale também depois de redirecionar (login)");
+  confere(await usaCookie(a), "ligado: o site da área usa os próprios cookies (o login fica guardado), sem configurar o navegador");
   const idA = await abaId("aba-a");
   confere(await selo(idA) === "ON", "ligado: selo ON no botão da extensão, nesta aba");
 
@@ -137,6 +156,7 @@ const confere = (cond, msg) => { assert.ok(cond, msg); ok.push(msg); console.log
 
   await a.ev(`pedir("desligar")`);
   confere(!(await carrega(a, SITE + "/bloqueado", "bloqueado")), "desligar: volta a bloquear");
+  confere(!(await usaCookie(a)), "desligar: os cookies de terceiros voltam a ser bloqueados");
   await a.ev(`pedir("ligar")`);
   await a.cmd("Page.reload"); await dorme(1200);
   confere(await pronto(a), "recarregada, a página detecta o complemento");

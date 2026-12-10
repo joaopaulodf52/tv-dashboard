@@ -32,7 +32,12 @@ module.exports = async ({aba, dorme, confere, SITE, CENARIO_PAINEL, fundo, abaId
   await p.ev(`fecharModais(); 1`);
 
   // recarga automatica (deploy, servidor de volta) mantem a escolha desta aba
+  // (antes: ligar com a extensao instalada mais velha que a do servidor avisa para atualizar)
+  const servida = require("../complemento/manifest.json").version;
+  await p.ev(`VERSAO_EXTENSAO = "99.0.0"; 1`);
   e = await clicar(p);
+  confere(e.on && /desatualizada/i.test(await p.ev(`document.querySelector("#toast").textContent`)), "ligar com a extensão desatualizada avisa para atualizar");
+  await p.ev(`VERSAO_EXTENSAO = ${JSON.stringify(servida)}; 1`);
   await p.cmd("Page.reload"); await dorme(4500);
   e = await estado(p);
   // as areas podem carregar duas vezes (a exibicao sobe antes de a Interacao religar e recarrega): basta abrirem
@@ -82,6 +87,16 @@ module.exports = async ({aba, dorme, confere, SITE, CENARIO_PAINEL, fundo, abaId
   const sobre = await r.ev(`(() => { const a = document.querySelector(".cell.pausado .pausa").getBoundingClientRect(), b = document.querySelector("#selo-interacao").getBoundingClientRect();
     return {ambos: a.width > 0 && b.width > 0, cruza: !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)}; })()`);
   confere(sobre.ambos && !sobre.cruza, "o selo \"Interação ligada\" não cobre o aviso da área em uso");
+
+  // area em uso com a Interacao ligada (WhatsApp, Outlook): o prazo de 5 min da pausa nao tira a pessoa do site;
+  // so o prazo maior (TV esquecida com o foco na area) devolve a rotacao
+  const pausada = () => r.ev(`document.querySelector("#display .cell").classList.contains("pausado")`);
+  await r.ev(`PAUSA_MAX = 1000; 1`); await dorme(2500);
+  confere(await pausada(), "com a Interação ligada, a área em uso não volta a girar no prazo normal da pausa");
+  await r.ev(`PAUSA_INTERACAO = 1000; 1`); await dorme(1500);
+  confere(!(await pausada()), "passado o prazo maior, a área em uso volta a girar sozinha");
+  await r.ev(`PAUSA_MAX = 5 * 60e3; PAUSA_INTERACAO = 30 * 60e3; 1`);
+  await focar(); await dorme(800);
 
   // versao nova no servidor com alguem usando uma area: a recarga espera a area ser solta
   await r.ev(`window.marca = 1; versaoAtual = "versao-velha"; conferirVersao().then(() => 1)`); await dorme(1200);

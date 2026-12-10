@@ -340,13 +340,13 @@ input.bad{border-color:var(--red)}
   <div class="box">
     <div class="box-h"><div><h3 id="mi-t">Extensão GTI-UIT Interação</h3><p>WhatsApp Web, Outlook, Google e outros sites recusam ser abertos dentro de outra página e ficam em branco nas áreas. Esta extensão do Chrome ou do Edge libera esses sites <b>só neste painel</b> e <b>só enquanto a Interação estiver ligada</b>.</p></div>
       <button class="ico" data-fechar title="Fechar (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-    <div class="mi-priv"><b>🔒 Seus logins ficam só com você.</b> Nenhum dado de login (usuário, senha, cookies, mensagens) passa pelo servidor do painel nem fica guardado nele: o login acontece direto entre este navegador e o site (WhatsApp, Microsoft, Google…). A extensão não envia nada a ninguém e guarda só o endereço do painel, neste navegador.</div>
+    <div class="mi-priv"><b>🔒 Seus logins ficam só com você.</b> Nenhum dado de login (usuário, senha, cookies, mensagens) passa pelo servidor do painel nem fica guardado nele: o login acontece direto entre este navegador e o site (WhatsApp, Microsoft, Google…). A extensão não envia nada a ninguém e guarda só o endereço do painel, neste navegador; os cookies dos sites ficam no navegador, como em qualquer aba.</div>
     <p class="mi-estado" id="mi-estado" role="status"></p>
     <ol class="mi-passos">
       <li>Baixe a extensão e descompacte o arquivo numa pasta que não será apagada.</li>
       <li>No navegador, abra <code>chrome://extensions</code> (no Edge, <code>edge://extensions</code>), ligue o <b>Modo do desenvolvedor</b> e clique em <b>Carregar sem compactação</b>, escolhendo a pasta. Para atualizar, troque os arquivos da pasta e clique em ↻ na extensão.</li>
       <li>Não precisa configurar: baixada aqui, a extensão já vem com o endereço deste painel (<code class="mi-origem"></code>) e as abas dele recarregam sozinhas ao instalar ou atualizar. Painel aberto por outro endereço? Clique no ícone ✋ da extensão → <b>Usar este endereço como painel</b>.</li>
-      <li>Permita cookies de terceiros para o painel (cadeado ao lado do endereço → Configurações do site → Cookies de terceiros: Permitir), senão os sites pedem login de novo.</li>
+      <li>Cookies: com a Interação ligada, a extensão deixa os sites das áreas guardarem o login dentro do painel, mesmo com o navegador bloqueando cookies de terceiros. Se ainda pedirem login a cada carga, o navegador é gerenciado pela empresa: peça ao TI para liberar cookies de terceiros no endereço do painel.</li>
       <li>Na exibição, ligue pelo botão ✋ <b>Interação</b> ou pelo ícone da extensão.</li>
     </ol>
     <p class="dica">Fora da loja do Chrome, o navegador só aceita extensões pelo Modo do desenvolvedor e mostra um aviso sobre isso ao iniciar: é esperado.</p>
@@ -864,7 +864,9 @@ function preencher(slot, l) {
 }
 function esvaziar(slot) { slot.replaceChildren(); slot.dataset.url = ""; }  // para video/pagina escondidos
 
-const PAUSA_MAX = 5 * 60 * 1000;  // usando a area (login): rotacao parada; volta sozinha depois de 5 min
+// usando a area (login): rotacao parada; volta sozinha depois de 5 min. Com a Interacao ligada a pessoa esta usando
+// WhatsApp, Outlook...: 30 min (o painel nao ve o que se faz dentro da area; o prazo so devolve a rotacao de uma TV esquecida)
+let PAUSA_MAX = 5 * 60e3, PAUSA_INTERACAO = 30 * 60e3;
 function criarArea(cell, links) {
   // dois slots: o proximo carrega escondido e entra com fade, sem tela branca na troca
   cell.innerHTML = `<div class="slot"></div><div class="slot"></div><button class="pausa">⏸ Em uso: rotação pausada · clique aqui para voltar</button>
@@ -872,7 +874,7 @@ function criarArea(cell, links) {
   observador.observe(cell);
   const [s1, s2] = cell.querySelectorAll(".slot"), bar = cell.querySelector(".bar"), prog = cell.querySelector(".prog");
   const rodar = links.length > 1;
-  let i = -1, atual = s2, timers = [], pausado = false, limite;
+  let i = -1, atual = s2, timers = [], pausado = false, pausouEm = 0;
   const limpar = () => { timers.forEach(clearTimeout); timers = []; };
   const agendar = l => {  // barra de progresso, pre-carga 4 s antes e troca
     prog.style.transition = "none"; prog.style.transform = "scaleX(0)";
@@ -910,14 +912,16 @@ function criarArea(cell, links) {
       prog.style.transform = getComputedStyle(prog).transform; prog.style.transition = "none";  // congela a barra
       // o slot escondido pode estar pre-carregando o proximo: descarrega para nao gastar a TV
       const outro = atual === s1 ? s2 : s1; if (outro !== atual) esvaziar(outro);
-      clearTimeout(limite); limite = setTimeout(soltar, PAUSA_MAX);
+      pausouEm = Date.now();
     },
+    // chamada a cada 0,5 s: o prazo segue a Interacao ligada ou desligada naquele momento
+    conferirPausa(agora) { if (pausado && agora - pausouEm >= (interacao ? PAUSA_INTERACAO : PAUSA_MAX)) soltar(); },
     retomar() {
       if (!pausado) return;
-      pausado = false; clearTimeout(limite); cell.classList.remove("pausado");
+      pausado = false; cell.classList.remove("pausado");
       agendar(links[i]);  // o item atual ganha o tempo inteiro de novo
     },
-    parar() { limpar(); clearTimeout(limite); },
+    parar() { limpar(); },
     // recria o item na tela (pagina com erro depois de queda de rede, memoria acumulada); a contagem segue
     // forcar: troca da Interacao (o site precisa entrar ou sair). Sem forcar (6 h, rede de volta), a area em uso
     // (pausada ou com o foco dentro: digitando, lendo mensagens) fica como esta. Forcado, recarrega tambem a area em
@@ -992,7 +996,8 @@ $("#display").addEventListener("dblclick", e => {
 setInterval(() => {
   if (!areas.length) return;
   const f = document.activeElement && document.activeElement.tagName === "IFRAME" ? document.activeElement : null;  // hasFocus() nao serve: e true com foco no iframe filho
-  areas.forEach(a => f && a.cell.contains(f) ? a.pausar() : a.retomar());
+  const agora = Date.now();
+  areas.forEach(a => { if (f && a.cell.contains(f)) { a.pausar(); a.conferirPausa(agora); } else a.retomar(); });
   $("#display").classList.toggle("usando", !!f);  // navegando/digitando num painel: a camada que vigia o mouse sai da frente
   executarAdiado(!f);   // recarga que esperava a area em uso ser solta
 }, 500);
@@ -1054,7 +1059,9 @@ $("#b-interacao").onclick = async () => {
   const r = await pedirComplemento(interacao ? "desligar" : "ligar");
   if (!r.ok) return toast("Interação: " + (r.erro || "não funcionou"), "err");
   aplicarInteracao(r.ligado);
-  toast(interacao ? "Interação ligada: clique numa área para usar o site" : "Interação desligada: painel no modo padrão");
+  const velha = interacao && VERSAO_EXTENSAO && maisNova(VERSAO_EXTENSAO, versaoExtensao());
+  toast(interacao ? "Interação ligada: clique numa área para usar o site" + (velha ? ` · extensão desatualizada (${versaoExtensao()}; disponível ${VERSAO_EXTENSAO}): atualize pelo botão Extensão da configuração` : "")
+                  : "Interação desligada: painel no modo padrão", velha ? "err" : "ok");
 };
 // ligou/desligou pelo icone da extensao na barra do navegador
 document.addEventListener("gti-interacao-mudou", e => { let d; try { d = JSON.parse(e.detail); } catch { return; } if (d) aplicarInteracao(d.ligado); });

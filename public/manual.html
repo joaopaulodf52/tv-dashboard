@@ -150,19 +150,18 @@ th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);verti
     <li><b>Clique na área.</b> Ela ganha uma borda amarela e o selo <span class="selo">⏸ Em uso</span>, e a rotação <b>daquela área</b> pausa. As outras continuam girando.</li>
     <li><b>Clique no campo e digite</b> o usuário e a senha. Se o mouse estava parado, o primeiro clique só seleciona a área, e o segundo já cai no campo.</li>
     <li>Navegue à vontade: clique, role a página, troque de aba no dashboard.</li>
-    <li>Para voltar a girar, clique no selo <span class="selo">⏸ Em uso · clique aqui para voltar</span>. Se esquecer, a rotação volta sozinha em 5 minutos.</li>
+    <li>Para voltar a girar, clique no selo <span class="selo">⏸ Em uso · clique aqui para voltar</span>. Se esquecer, a rotação volta sozinha em 5 minutos (30 minutos com a Interação ligada, para não tirar ninguém do WhatsApp ou do Outlook no meio do uso).</li>
   </ol>
   <div class="box aviso">⚠️ Se o dashboard pedir login de novo a cada troca, o problema está no sistema e não no painel: ele não guarda a sessão quando é mostrado dentro de outra página. Veja <a href="#problemas">Problemas comuns</a>, ou use <i>↗ Abrir em nova aba</i> uma vez para fazer o login.</div>
 
   <h2 id="interacao">Extensão Interação: WhatsApp Web, Outlook, Google e outros sites</h2>
   <p>Esses sites recusam ser mostrados dentro de outra página e ficam em branco nas áreas. A extensão <b>GTI-UIT Interação</b>, instalada no Chrome ou no Edge do computador ligado à TV, libera esses sites <b>só neste painel</b> e <b>só enquanto a Interação estiver ligada</b>. Desligada, o painel funciona como sempre.</p>
-  <div class="box dica">🔒 <b>Nenhum dado de login</b> (usuário, senha, cookies, mensagens) <b>passa pelo servidor do painel nem fica guardado nele</b>: o login acontece direto entre o navegador da TV e o site (WhatsApp, Microsoft, Google…). A extensão não envia nada a ninguém e guarda só o endereço do painel, no próprio navegador. Ligada, ela retira, só nos quadros da aba do painel, o aviso que os sites mandam para não serem abertos dentro de outra página.</div>
+  <div class="box dica">🔒 <b>Nenhum dado de login</b> (usuário, senha, cookies, mensagens) <b>passa pelo servidor do painel nem fica guardado nele</b>: o login acontece direto entre o navegador da TV e o site (WhatsApp, Microsoft, Google…). A extensão não envia nada a ninguém e guarda só o endereço do painel, no próprio navegador. Ligada, ela retira, só nos quadros da aba do painel, o aviso que os sites mandam para não serem abertos dentro de outra página, e deixa esses sites guardarem o login (cookies) dentro do painel. Os cookies ficam no navegador, como em qualquer aba.</div>
   <h3>Instalar (uma vez por computador)</h3>
   <ol>
     <li>No painel, clique em <b>Extensão</b> (no topo) e em <b>Baixar a extensão</b>, ou baixe aqui: <a href="complemento.zip" download>gti-uit-interacao.zip</a>. Descompacte numa pasta que não será apagada (ex.: <code>Documentos\gti-uit-interacao</code>).</li>
     <li>Abra <code>chrome://extensions</code> (no Edge, <code>edge://extensions</code>), ligue o <b>Modo do desenvolvedor</b> e clique em <b>Carregar sem compactação</b>, escolhendo a pasta. Fixe o ícone ✋ na barra (ícone de quebra-cabeça → alfinete).</li>
     <li>Não precisa configurar: baixada pelo botão <b>Extensão</b>, ela já vem com o endereço do painel, e as abas do painel abertas recarregam sozinhas ao instalar. Se o painel for aberto por outro endereço (outro IP ou nome), com ele aberto clique no ícone ✋ da extensão → <b>Usar este endereço como painel</b> (ou informe nas opções da extensão, exatamente como aparece na barra, ex.: <code>http://172.20.0.23:8080</code>).</li>
-    <li>Permita cookies de terceiros para o painel, senão os sites pedem login de novo: cadeado ao lado do endereço → <b>Configurações do site</b> → <b>Cookies de terceiros: Permitir</b> (no Edge: Configurações → Cookies e permissões de site → Permitir).</li>
     <li>Em <b>Extensão</b>, no topo do painel, aparece <i>✓ Extensão instalada</i>.</li>
   </ol>
   <p>Fora da loja do Chrome, o navegador só aceita extensões pelo Modo do desenvolvedor e mostra um aviso sobre isso ao iniciar: é esperado, basta fechar.</p>
@@ -172,11 +171,12 @@ th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);verti
     <li>Clique na área que quiser e use o site normalmente: login, QR code do WhatsApp, digitar, rolar. Veja <a href="#login">Login e navegação</a>. A área em uso não recarrega sozinha.</li>
     <li>Para voltar ao modo padrão, clique de novo em <b>Interação</b> (ou no ícone da extensão).</li>
     <li>As recargas automáticas da TV (atualização do painel, servidor que volta, extensão atualizada) mantêm a Interação ligada e esperam você sair da área em uso: quem está digitando não perde o texto. Uma aba nova, o navegador fechado ou a TV religada começam no modo padrão: é preciso clicar de novo.</li>
+    <li>Cookies: com a Interação ligada, a extensão deixa os sites das áreas guardarem o login dentro do painel, mesmo com o navegador bloqueando cookies de terceiros. Não precisa mexer no cadeado. Se ainda pedirem login a cada carga, o navegador é gerenciado pela empresa: peça ao TI para liberar cookies de terceiros no endereço do painel.</li>
     <li>Na configuração, os links desses sites ganham a etiqueta <b>precisa da Interação ✋</b>, e ao iniciar a exibição com a Interação desligada o painel lembra do botão.</li>
   </ol>
   <h3>Atualizar a extensão</h3>
-  <p>Quando houver versão nova, a janela <b>Extensão</b> mostra <i>Extensão desatualizada</i>. Baixe de novo, troque os arquivos da pasta e clique em ↻ na extensão, em <code>chrome://extensions</code>. As abas do painel recarregam sozinhas e voltam como estavam.</p>
-  <div class="box aviso">⚠️ Alguns sites conferem por conta própria se estão dentro de outra página (ex.: a tela de login do Google) e podem recusar mesmo assim. Use <i>↗ Abrir em nova aba</i> para entrar uma vez; com os cookies de terceiros permitidos, a área passa a usar essa sessão. O WhatsApp Web guarda a sessão separada: leia o QR code dentro da própria área.</div>
+  <p>Quando houver versão nova, a janela <b>Extensão</b> mostra <i>Extensão desatualizada</i>, e ligar a Interação avisa também. Baixe de novo, troque os arquivos da pasta e clique em ↻ na extensão, em <code>chrome://extensions</code>. As abas do painel recarregam sozinhas e voltam como estavam.</p>
+  <div class="box aviso">⚠️ Alguns sites conferem por conta própria se estão dentro de outra página (ex.: a tela de login do Google) e podem recusar mesmo assim. Use <i>↗ Abrir em nova aba</i> para entrar uma vez; com a Interação ligada, a área passa a usar essa sessão. O WhatsApp Web guarda a sessão separada: leia o QR code dentro da própria área.</div>
 
   <h2 id="conta">Sua conta: levar a configuração para a TV</h2>
   <p>O painel funciona sem login. Se você quiser usar a mesma configuração em outra TV ou outro navegador, crie uma conta e guarde nela os seus painéis. Cada painel tem um nome (ex.: <i>TV Sala NOC</i>, <i>TV Recepção</i>) e guarda layout, enquadramento e os itens de cada área.</p>
