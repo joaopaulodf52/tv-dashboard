@@ -37,14 +37,18 @@ for (const [rota, buf] of Object.entries(BRUTOS)) {
                     etag: '"' + crypto.createHash("sha1").update(corpo).digest("base64url").slice(0, 16) + '"',
                     csp: ext === ".html" ? csp(corpo.toString("utf8")) : null};
 }
-// Complemento "Interacao" (Chrome/Edge) para baixar e instalar na maquina da TV: zip montado uma vez, na subida,
-// com os arquivos de complemento/ (metodo "stored", sem compressao: os arquivos sao pequenos e o zip fica simples).
-function zipar(dir) {
+// Complemento "Interacao" (Chrome/Edge) para baixar e instalar na maquina da TV: arquivos de complemento/ lidos uma vez,
+// na subida; o zip (metodo "stored", sem compressao: os arquivos sao pequenos e o zip fica simples) e montado a cada
+// download porque pode levar o endereco do painel (painel.json): a extensao instalada ja sabe onde agir.
+const DIR_COMPLEMENTO = path.join(__dirname, "complemento");
+// subpastas entram com "/" no nome (icones/16.png); so arquivos
+const ARQS_COMPLEMENTO = (fs.existsSync(DIR_COMPLEMENTO) ? fs.readdirSync(DIR_COMPLEMENTO, {recursive: true}) : [])
+  .filter(n => fs.statSync(path.join(DIR_COMPLEMENTO, n)).isFile()).map(n => n.split(path.sep).join("/")).sort()
+  .map(nome => [nome, fs.readFileSync(path.join(DIR_COMPLEMENTO, nome))]);
+function zipar(arquivos) {
   const locais = [], centrais = []; let pos = 0;
-  // subpastas entram com "/" no nome (icones/16.png); so arquivos
-  const nomes = fs.existsSync(dir) ? fs.readdirSync(dir, {recursive: true}).filter(n => fs.statSync(path.join(dir, n)).isFile()).map(n => n.split(path.sep).join("/")).sort() : [];
-  for (const nome of nomes) {
-    const dados = fs.readFileSync(path.join(dir, nome)), n = Buffer.from(nome), crc = zlib.crc32(dados);
+  for (const [nome, dados] of arquivos) {
+    const n = Buffer.from(nome), crc = zlib.crc32(dados);
     const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(0x0800, 6);   // utf-8
     h.writeUInt32LE(crc, 14); h.writeUInt32LE(dados.length, 18); h.writeUInt32LE(dados.length, 22); h.writeUInt16LE(n.length, 26);
     h.writeUInt16LE(0x21, 12);   // data fixa (01/01/1980): o zip so muda quando os arquivos mudam
@@ -58,10 +62,18 @@ function zipar(dir) {
   fim.writeUInt32LE(central.length, 12); fim.writeUInt32LE(pos, 16);
   return Buffer.concat([...locais, central, fim]);
 }
-const COMPLEMENTO = zipar(path.join(__dirname, "complemento"));
+const COMPLEMENTO = zipar(ARQS_COMPLEMENTO);
+// ?painel=<origem>: o endereco do painel como o navegador o ve (atras do proxy reverso o servidor nao sabe se e https).
+// So entra se for exatamente uma origem http(s) com o mesmo host do pedido: um link de outro site nao consegue
+// fazer a extensao agir no endereco dele.
+function painelDoPedido(req, valor) {
+  if (!valor || valor.length > 200) return null;
+  let u; try { u = new URL(valor); } catch { return null; }
+  return /^https?:$/.test(u.protocol) && u.origin === valor && u.host === String(req.headers.host || "").toLowerCase() ? u.origin : null;
+}
 // versao da extensao servida: o painel avisa quando a instalada no navegador e mais antiga
 let VERSAO_EXTENSAO = null;
-try { VERSAO_EXTENSAO = JSON.parse(fs.readFileSync(path.join(__dirname, "complemento", "manifest.json"), "utf8")).version; } catch {}
+try { VERSAO_EXTENSAO = JSON.parse(fs.readFileSync(path.join(DIR_COMPLEMENTO, "manifest.json"), "utf8")).version; } catch {}
 // Cabecalhos de seguranca das paginas. CSP: so rodam os scripts do proprio painel (arquivos daqui e os blocos inline
 // conferidos pelo hash, calculado ao subir): um texto injetado numa pagina nao executa. Imagem, video e iframe podem vir
 // de qualquer http(s): e o que a pessoa cadastra nas areas. Ninguem embute o painel; nada de plugin/base/form externos.
@@ -131,9 +143,11 @@ const servidor = http.createServer((req, res) => {
   if (/^\/api\/(conta|paineis|midia|admin)(\/|$)/.test(rota)) { CONTAS.rota(req, res, rota, ipCliente(req)); return; }
   if (req.method !== "GET" && req.method !== "HEAD") return json(res, 405, {erro: "metodo nao permitido"});
   if (rota === "/complemento.zip") {
-    res.writeHead(200, {"Content-Type": "application/zip", "Content-Length": COMPLEMENTO.length, "Cache-Control": "no-cache",
+    const painel = painelDoPedido(req, new URL(req.url, "http://x").searchParams.get("painel"));
+    const zip = painel ? zipar([...ARQS_COMPLEMENTO, ["painel.json", Buffer.from(JSON.stringify({paineis: [painel]}))]]) : COMPLEMENTO;
+    res.writeHead(200, {"Content-Type": "application/zip", "Content-Length": zip.length, "Cache-Control": "no-store",
                         "Content-Disposition": 'attachment; filename="gti-uit-interacao.zip"', "X-Content-Type-Options": "nosniff"});
-    return res.end(req.method === "HEAD" ? undefined : COMPLEMENTO);
+    return res.end(req.method === "HEAD" ? undefined : zip);
   }
   const alvo = rota === "/" || rota === "/tv" ? "/index.html" : path.posix.normalize(rota);  // /tv: links antigos de TV abrem o painel
   if (alvo.includes("..")) return json(res, 403, {erro: "proibido"});

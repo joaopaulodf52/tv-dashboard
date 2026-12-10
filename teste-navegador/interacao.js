@@ -86,6 +86,14 @@ const confere = (cond, msg) => { assert.ok(cond, msg); ok.push(msg); console.log
   }
   confere(sw, "complemento carregado no navegador");
   const fundo = await conectar(sw.webSocketDebuggerUrl);
+  // baixada do painel (painel.json no zip): ao instalar ja guarda o endereco dele e nao pede para configurar
+  if (CENARIO_PAINEL) {
+    let iniciais = [];
+    for (let i = 0; i < 30 && !iniciais.includes(CENARIO_PAINEL); i++) { iniciais = await fundo.ev(`chrome.storage.local.get("paineis").then(r => r.paineis || [])`); await dorme(100); }
+    confere(iniciais.includes(CENARIO_PAINEL), "extensão baixada do painel já vem com o endereço dele");
+    const abas = await (await fetch("http://127.0.0.1:9222/json/list")).json();
+    confere(!abas.some(t => /opcoes\.html/.test(t.url)), "com o endereço já configurado, a instalação não abre as opções");
+  }
   const origens = [PAINEL].concat(CENARIO_PAINEL ? [CENARIO_PAINEL] : []);
   await fundo.ev(`chrome.storage.local.set({paineis: ${JSON.stringify(origens)}}).then(() => 1)`);
   await dorme(800);   // a extensao registra a ponte nos enderecos novos
@@ -135,7 +143,7 @@ const confere = (cond, msg) => { assert.ok(cond, msg); ok.push(msg); console.log
   confere((await a.ev(`pedir("estado")`)).ligado === false, "recarregar a página desliga");
   confere(!(await carrega(a, SITE + "/bloqueado", "bloqueado")), "recarregada: bloqueia de novo");
 
-  if (CENARIO_PAINEL) await require("./interacao-painel.js")({aba, dorme, confere, SITE, CENARIO_PAINEL, fundo, abaId});
+  if (CENARIO_PAINEL) await require("./interacao-painel.js")({aba, dorme, confere, SITE, CENARIO_PAINEL, fundo, abaId, conectar});
   console.log(`\nok: ${ok.length} verificações do complemento passaram`);
   process.exit(0);
 })().catch(e => { console.error("FALHOU:", e.message); process.exit(1); });

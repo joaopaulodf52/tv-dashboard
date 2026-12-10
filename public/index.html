@@ -75,7 +75,7 @@ button{cursor:pointer;border:0;background:none}
 .f{display:flex;flex-direction:column;gap:4px;min-width:0}.f label{font-size:11.5px;color:var(--mut);font-weight:600;letter-spacing:.02em;display:flex;align-items:center;gap:6px}
 .tag{font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:99px;background:var(--panel3);color:var(--mut);letter-spacing:.03em}
 .tag.proxy{margin-left:6px;background:#4f8cff1f;color:var(--blue)}.tag.proxy.fora{background:#f0566a22;color:var(--red)}
-.tag.imagem{background:#2fbf7122;color:var(--green)}.tag.video{background:#f5b84a22;color:var(--amber)}.tag.youtube{background:#f0566a22;color:var(--red)}
+.tag.interacao{margin-left:6px;background:#4f8cff1f;color:var(--blue);cursor:help}.tag.imagem{background:#2fbf7122;color:var(--green)}.tag.video{background:#f5b84a22;color:var(--amber)}.tag.youtube{background:#f0566a22;color:var(--red)}
 .inline{display:flex;gap:6px}
 input{height:36px;padding:0 11px;border-radius:8px;border:1px solid var(--line);background:var(--panel);transition:border-color var(--t),background var(--t);width:100%;font-size:14px;min-width:0}
 input:hover{border-color:var(--line2)}input:focus{border-color:var(--blue);background:#0e1420;outline:none}
@@ -170,8 +170,9 @@ input.bad{border-color:var(--red)}
 #display.ativo .bar,#display.ativo .prog,#display.ativo~.fab{opacity:1}#display.ativo~.fab{pointer-events:auto}
 /* interacao ligada: botao aceso e selo fixo (a barra some sozinha; o selo lembra que os sites estao liberados) */
 .fab button.on{background:var(--blue);border-color:var(--blue);color:#fff}
-#selo-interacao{position:fixed;left:16px;top:16px;z-index:10;padding:5px 11px;border-radius:999px;background:rgba(17,23,34,.88);border:1px solid var(--blue);color:#cfe0ff;font-size:12.5px;font-weight:600;pointer-events:none}
-#display.hidden~#selo-interacao{display:none}
+/* embaixo a esquerda: em cima fica o aviso "Em uso" da area; com o mouse mexendo (barras e botoes visiveis) sai da frente */
+#selo-interacao{position:fixed;left:14px;bottom:14px;z-index:10;padding:5px 11px;border-radius:999px;background:rgba(17,23,34,.88);border:1px solid var(--blue);color:#cfe0ff;font-size:12.5px;font-weight:600;pointer-events:none;transition:opacity .25s ease}
+#display.hidden~#selo-interacao{display:none}#display.ativo~#selo-interacao{opacity:0}
 #m-interacao a.btn.ghost{color:inherit}.mi-priv{margin-top:12px;padding:12px 14px;border-radius:10px;border:1px solid #2fbf7166;border-left:4px solid #2fbf71;background:rgba(47,191,113,.08);font-size:14px;line-height:1.5}
 .mi-estado{margin:12px 0 0;font-weight:600;font-size:14px}.mi-estado.ok{color:#2fbf71}.mi-estado.velha{color:#f5b84a}
 .mi-passos{margin:10px 0 0;padding-left:1.3em;display:grid;gap:8px;font-size:14px;line-height:1.5}.mi-passos code{overflow-wrap:anywhere}
@@ -239,7 +240,7 @@ input.bad{border-color:var(--red)}
       </div>
     </section>
     <section class="sec"><h2>Conteúdo de cada área</h2><div class="areas" id="areas"></div>
-      <p class="dica">Arraste pela alça ⋮⋮ de um item para mudar a posição dele ou levá-lo a outra área; pela alça do cabeçalho, troca o conteúdo de duas áreas. O arrasto salva sozinho. Cada item fica na tela pelo tempo definido (30s, 5m, 1h ou 1:30) e passa para o próximo. Use um link (Zabbix, Grafana, YouTube…) ou o botão de mídia para enviar e escolher imagens e vídeos. Vídeos do YouTube e enviados tocam sem som e em loop. Sites que bloqueiam exibição em iframe (X-Frame-Options) aparecem em branco: libere o embed no próprio sistema.</p></section>
+      <p class="dica">Arraste pela alça ⋮⋮ de um item para mudar a posição dele ou levá-lo a outra área; pela alça do cabeçalho, troca o conteúdo de duas áreas. O arrasto salva sozinho. Cada item fica na tela pelo tempo definido (30s, 5m, 1h ou 1:30) e passa para o próximo. Use um link (Zabbix, Grafana, YouTube…) ou o botão de mídia para enviar e escolher imagens e vídeos. Vídeos do YouTube e enviados tocam sem som e em loop. Sites que recusam abrir dentro de outra página (WhatsApp Web, Outlook, Google…) ficam em branco: instale a extensão Interação (botão <b>Extensão</b>, no topo) e ligue-a pelo botão ✋ da exibição, ou libere o embed no próprio sistema.</p></section>
   </main>
 </section>
 
@@ -344,9 +345,9 @@ input.bad{border-color:var(--red)}
     <ol class="mi-passos">
       <li>Baixe a extensão e descompacte o arquivo numa pasta que não será apagada.</li>
       <li>No navegador, abra <code>chrome://extensions</code> (no Edge, <code>edge://extensions</code>), ligue o <b>Modo do desenvolvedor</b> e clique em <b>Carregar sem compactação</b>, escolhendo a pasta. Para atualizar, troque os arquivos da pasta e clique em ↻ na extensão.</li>
-      <li>Nas opções da extensão, informe este endereço: <code class="mi-origem"></code> e salve. Ou abra o painel e clique no ícone ✋ da extensão → <b>Usar este endereço como painel</b>.</li>
+      <li>Não precisa configurar: baixada aqui, a extensão já vem com o endereço deste painel (<code class="mi-origem"></code>) e as abas dele recarregam sozinhas ao instalar ou atualizar. Painel aberto por outro endereço? Clique no ícone ✋ da extensão → <b>Usar este endereço como painel</b>.</li>
       <li>Permita cookies de terceiros para o painel (cadeado ao lado do endereço → Configurações do site → Cookies de terceiros: Permitir), senão os sites pedem login de novo.</li>
-      <li>Recarregue o painel. Na exibição, ligue pelo botão ✋ <b>Interação</b> ou pelo ícone da extensão.</li>
+      <li>Na exibição, ligue pelo botão ✋ <b>Interação</b> ou pelo ícone da extensão.</li>
     </ol>
     <p class="dica">Fora da loja do Chrome, o navegador só aceita extensões pelo Modo do desenvolvedor e mostra um aviso sobre isso ao iniciar: é esperado.</p>
     <div class="box-f"><a class="btn ghost" href="manual.html#interacao" target="_blank" rel="noopener">Passo a passo no manual</a><a class="btn primary" href="complemento.zip" download id="mi-baixar">Baixar a extensão</a></div>
@@ -528,6 +529,12 @@ async function atualizarSaude() {
 }
 infoServidor.then(atualizarSaude); setInterval(atualizarSaude, 30e3);
 
+// rotulo do campo do link: tipo (Pagina, YouTube, Imagem, Video), proxy e se o site so abre com a Interacao
+function etiquetas(url) {
+  const r = url ? rotulo(url) : "";
+  return "Link ou mídia " + (r ? `<span class="tag ${r}">${TAG[r]}</span>` : "") + seloProxy(url)
+    + (precisaInteracao(url) ? `<span class="tag interacao" title="Este site recusa abrir dentro de outra página: aparece com a Interação ligada (botão ✋ na exibição, com a extensão instalada)">precisa da Interação ✋</span>` : "");
+}
 function desenharAreas() {
   const varias = cfg.layout > 1;
   $("#areas").innerHTML = cfg.quadrants.slice(0, cfg.layout).map((q, a) => `<article class="area" data-area="${a}">
@@ -539,7 +546,7 @@ function desenharAreas() {
         <div class="acts"><span class="ico pega" draggable="true" data-arrasta="item" title="Arraste para outra posição ou outra área">${ICO.pega}</span><button class="ico" data-op="up" title="Subir" ${i ? "" : "disabled"}>${ICO.up}</button>
           <button class="ico" data-op="down" title="Descer" ${i < q.links.length - 1 ? "" : "disabled"}>${ICO.down}</button>
           <button class="ico del" data-op="del" title="Remover">${ICO.del}</button></div>
-        <div class="f url"><label>Link ou mídia ${l.url ? `<span class="tag ${rotulo(l.url)}">${TAG[rotulo(l.url)]}</span>` : ""}${seloProxy(l.url)}</label>
+        <div class="f url"><label>${etiquetas(l.url)}</label>
           <div class="inline"><input data-k="url" value="${esc(l.url)}" placeholder="http://192.168.0.10/zabbix  ou escolha uma mídia →" class="${l.url && !urlOk(l.url) ? "bad" : ""}">
           <button class="ico box2" data-op="midia" title="Escolher ou enviar imagem / vídeo">${ICO.midia}</button></div></div>
       </div>`).join("") : `<div class="vazio-l">Nada nesta área ainda.</div>`}</div>
@@ -567,8 +574,7 @@ $("#areas").addEventListener("focusout", e => {
   if (inp.dataset.k === "duration") { inp.value = mostrarTempo(l.duration); inp.classList.remove("bad"); }  // "90" -> "1m 30s"
   if (inp.dataset.k === "zoom") { inp.value = (l.zoom || 100) + "%"; inp.classList.remove("bad"); }
   if (inp.dataset.k === "url") {  // atualiza a etiqueta (Página / YouTube / Imagem / Vídeo)
-    const lab = row.querySelector(".url label"), r = rotulo(l.url.trim());
-    lab.innerHTML = "Link ou mídia " + (r ? `<span class="tag ${r}">${TAG[r]}</span>` : "") + seloProxy(l.url.trim());
+    row.querySelector(".url label").innerHTML = etiquetas(l.url.trim());
   }
 });
 $("#areas").addEventListener("click", e => {
@@ -648,7 +654,10 @@ $("#b-start").onclick = async () => {
   limpar();
   if (!temLinks(cfg)) return toast("Cadastre ao menos um link http(s) ou uma mídia", "err");
   const http = location.protocol === "https:" && cfg.quadrants.slice(0, cfg.layout).flatMap(q => q.links).filter(l => /^http:/i.test(l.url)).length;
-  if (http) toast(`${http} link(s) http nesta página https: libere "Conteúdo não seguro" e "Acesso à rede local" nas configurações do site (cadeado) ou use o endereço http da rede`, "err");
+  const bloq = interacao ? 0 : cfg.quadrants.slice(0, cfg.layout).flatMap(q => q.links).filter(l => precisaInteracao(l.url)).length;
+  const avisos = [http && `${http} link(s) http nesta página https: libere "Conteúdo não seguro" e "Acesso à rede local" nas configurações do site (cadeado) ou use o endereço http da rede`,
+                  bloq && `${bloq} item(ns) (WhatsApp Web, Outlook, Google…) só aparece(m) com a Interação ligada: botão ✋ no canto da exibição${versaoExtensao() ? "" : " (instale antes a extensão pelo botão Extensão)"}`].filter(Boolean);
+  if (avisos.length) toast(avisos.join(" · "), "err");
   try { await salvar("display"); telaExibicao(); } catch (e) { toast("Não salvou: " + e.message, "err"); }
 };
 
@@ -744,7 +753,7 @@ drop.addEventListener("drop", e => enviarVarios([...e.dataTransfer.files]));
 
 /* ---------- exibicao ---------- */
 let areas = [];  // um controlador por area (rotacao, pausa)
-function pararExibicao() { areas.forEach(a => a.parar()); areas = []; $("#display").innerHTML = ""; soltarTela(); }
+function pararExibicao() { areas.forEach(a => a.parar()); areas = []; $("#display").innerHTML = ""; soltarTela(); adiado = null; adiadoDesde = 0; }
 
 /* ---------- confiabilidade da exibicao (TV ligada por dias) ---------- */
 // tela sempre acesa enquanto exibe (PC/notebook como TV); o navegador solta a trava ao esconder a aba: pega de novo
@@ -756,9 +765,24 @@ async function prenderTela() {
 function soltarTela() { if (trava) { trava.release().catch(() => {}); trava = null; } }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") prenderTela(); });
 // rede voltou: paginas que carregaram durante a queda ficaram na tela de erro do navegador; recarrega todas
-addEventListener("online", () => { areas.forEach(a => a.recarregar()); toast("Rede de volta: áreas recarregadas"); });
+addEventListener("online", () => { if (!areas.length) return; areas.forEach(a => a.recarregar()); toast("Rede de volta: áreas recarregadas"); });
 // area com um item so nunca troca de pagina: recarrega a cada 6 h (memoria do dashboard e sessao presa)
 setInterval(() => areas.forEach(a => a.unico && a.recarregar()), 6 * 3600e3);
+// Area em uso (foco num iframe: digitando, lendo mensagens): recarregar ou remontar a exibicao inteira (deploy, painel
+// alterado em outra TV, proxies da conta) espera a pessoa soltar a area. No maximo 30 min: uma TV esquecida com o
+// foco dentro de uma area tambem recebe a atualizacao.
+const emUso = () => !!areas.length && !!document.activeElement && document.activeElement.tagName === "IFRAME";
+const recarregarPagina = () => location.reload();
+let adiado = null, adiadoDesde = 0;
+function quandoLivre(fn) {
+  if (!emUso()) { adiado = null; adiadoDesde = 0; return fn(); }
+  if (adiado !== recarregarPagina) adiado = fn;   // recarregar a pagina ja remonta a exibicao
+  if (!adiadoDesde) adiadoDesde = Date.now();
+}
+function executarAdiado(livre) {
+  if (!adiado || (!livre && Date.now() - adiadoDesde < 30 * 60e3)) return;
+  const fn = adiado; adiado = null; adiadoDesde = 0; fn();
+}
 // nova versao no servidor (deploy): exibindo, recarrega sozinha e volta a exibir; configurando, so avisa
 let versaoAtual = null;
 async function conferirVersao() {
@@ -769,15 +793,17 @@ async function conferirVersao() {
     // exibindo, recomeca inteira; configurando (pode haver edicao sem salvar), so passa a usar o servidor
     if (infoFalhou) {
       infoFalhou = false;
-      if (!$("#display").classList.contains("hidden")) return location.reload();
+      if (!$("#display").classList.contains("hidden")) return quandoLivre(recarregarPagina);
       PROXIES = i.proxies || []; CONTAS_ON = !!i.contas; CADASTRO_ON = i.cadastro !== false; versaoAtual = versao; infoOk = true;
       if (CONTAS_ON) atualizarConta(); else mostrarConta();
       atualizarSaude(); return toast("Servidor do painel de volta");
     }
     if (!versaoAtual) { versaoAtual = versao; return; }
     if (versao === versaoAtual) return;
-    if (!$("#display").classList.contains("hidden")) location.reload();
-    else toast("Nova versão do painel disponível: salve e recarregue a página (F5) para usar.");
+    if (!$("#display").classList.contains("hidden")) {
+      if (emUso() && adiado !== recarregarPagina) toast("Nova versão do painel: a tela recarrega quando você sair da área em uso");
+      quandoLivre(recarregarPagina);
+    } else toast("Nova versão do painel disponível: salve e recarregue a página (F5) para usar.");
   } catch {}   // servidor fora: tenta de novo no proximo ciclo; a exibicao continua
 }
 setInterval(conferirVersao, 5 * 60e3);
@@ -894,9 +920,10 @@ function criarArea(cell, links) {
     parar() { limpar(); clearTimeout(limite); },
     // recria o item na tela (pagina com erro depois de queda de rede, memoria acumulada); a contagem segue
     // forcar: troca da Interacao (o site precisa entrar ou sair). Sem forcar (6 h, rede de volta), a area em uso
-    // (foco dentro dela: digitando, lendo mensagens) fica como esta
+    // (pausada ou com o foco dentro: digitando, lendo mensagens) fica como esta. Forcado, recarrega tambem a area em
+    // uso: a pessoa ligou a Interacao justamente para usa-la
     recarregar(forcar) {
-      if (i < 0 || pausado || (!forcar && cell.contains(document.activeElement))) return;
+      if (i < 0 || (!forcar && (pausado || cell.contains(document.activeElement)))) return;
       esvaziar(atual); preencher(atual, links[i]);
     },
     unico: !rodar,
@@ -967,6 +994,7 @@ setInterval(() => {
   const f = document.activeElement && document.activeElement.tagName === "IFRAME" ? document.activeElement : null;  // hasFocus() nao serve: e true com foco no iframe filho
   areas.forEach(a => f && a.cell.contains(f) ? a.pausar() : a.retomar());
   $("#display").classList.toggle("usando", !!f);  // navegando/digitando num painel: a camada que vigia o mouse sai da frente
+  executarAdiado(!f);   // recarga que esperava a area em uso ser solta
 }, 500);
 addEventListener("resize", () => document.querySelectorAll("#display .cell").forEach(enquadrar));  // "Tela da TV" acompanha a janela
 
@@ -1017,6 +1045,7 @@ function abrirExtensao() {
   else if (disp && maisNova(disp, inst)) { est.className = "mi-estado velha"; est.textContent = `Extensão desatualizada: instalada ${inst}, disponível ${disp}. Baixe de novo, troque os arquivos da pasta e clique em ↻ em chrome://extensions.`; }
   else { est.className = "mi-estado ok"; est.textContent = `✓ Extensão instalada neste navegador (versão ${inst}).`; }
   $("#mi-baixar").textContent = inst ? "Baixar de novo" : "Baixar a extensão";
+  $("#mi-baixar").href = "complemento.zip?painel=" + encodeURIComponent(location.origin);   // a extensao ja sai configurada para este endereco
   abrirModal("#m-interacao");
 }
 $("#b-extensao").onclick = abrirExtensao;
@@ -1094,7 +1123,8 @@ function aplicarDoServidor(dados, avisar) {
   if (JSON.stringify(semModo(novo)) === JSON.stringify(semModo(cfg))) return;   // eco do proprio envio
   cfg = novo;
   try { localStorage.setItem(CHAVE, JSON.stringify(cfg)); } catch {}
-  if (cfg.mode === "display" && temLinks(cfg)) telaExibicao(); else telaConfig();
+  const mostrar = () => cfg.mode === "display" && temLinks(cfg) ? telaExibicao() : telaConfig();
+  if (!$("#display").classList.contains("hidden")) quandoLivre(mostrar); else mostrar();   // exibindo: espera a area em uso
   if (avisar) toast(`Painel "${PAINEL.nome}" atualizado`);
 }
 function ouvirPainel() {
@@ -1150,7 +1180,7 @@ async function carregarProxiesConta() {
   const saude = Object.fromEntries(lista.filter(p => p.estado).map(p => [p.destino, p.estado]));
   const mudou = JSON.stringify(ativos) !== JSON.stringify(PROXIES_CONTA), saudeMudou = JSON.stringify(saude) !== JSON.stringify(SAUDE_CONTA);
   PROXIES_CONTA = ativos; SAUDE_CONTA = saude;
-  if (mudou && !$("#display").classList.contains("hidden")) telaExibicao();   // exibindo: links passam (ou deixam de passar) pelo proxy
+  if (mudou && !$("#display").classList.contains("hidden")) quandoLivre(telaExibicao);   // exibindo: links passam (ou deixam de passar) pelo proxy
   else if ((mudou || saudeMudou) && !$("#settings").classList.contains("hidden") && !document.activeElement?.closest?.("#areas")) desenharAreas();
   if (!$("#px").classList.contains("hidden")) desenharPx();
 }

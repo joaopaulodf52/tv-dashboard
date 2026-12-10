@@ -127,7 +127,17 @@
     return `${agora}-${base}${ext}`;
   }
 
-  const api = {viaProxy, normalizar, padrao, nomeMidia, paraEmbed, lerTempo, mostrarTempo, urlOk, tipoMidia, encaixe};
+  // Sites conhecidos que recusam abrir dentro de outra pagina (X-Frame-Options/CSP): so aparecem com a Interacao
+  // ligada. Lista conservadora: o que tem versao de embed (Google Maps embed, calendario publicado) fica de fora.
+  const BLOQUEIAM = ["web.whatsapp.com", "outlook.office.com", "outlook.office365.com", "outlook.live.com", "mail.google.com",
+                     "google.com", "www.google.com", "teams.microsoft.com", "teams.live.com"];
+  function precisaInteracao(url) {
+    let u; try { u = new URL(url); } catch { return false; }
+    if (!/^https?:$/.test(u.protocol) || !BLOQUEIAM.includes(u.hostname.toLowerCase())) return false;
+    return !/^\/maps\/embed|\/calendar\.html$/i.test(u.pathname);
+  }
+
+  const api = {viaProxy, normalizar, padrao, nomeMidia, paraEmbed, lerTempo, mostrarTempo, urlOk, tipoMidia, encaixe, precisaInteracao};
   if (typeof module !== "undefined") module.exports = api;
   else Object.assign(raiz, api);
 })(this);

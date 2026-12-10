@@ -77,10 +77,26 @@ chrome.runtime.onMessage.addListener((m, sender, responder) => {
   return true;   // resposta assincrona
 });
 
-// aba ligada que vai para outro endereco (link, digitou na barra): desliga na hora
-chrome.tabs.onUpdated.addListener((aba, info) => { if (info.url) emFila(async () => { if (!(await ehPainel(info.url))) await aplicar(aba, false); }).catch(() => {}); });
+// aba ligada que vai para outro endereco (link, digitou na barra): desliga na hora (as outras abas nem sao tocadas)
+chrome.tabs.onUpdated.addListener((aba, info) => { if (info.url) emFila(async () => { if (await ligada(aba) && !(await ehPainel(info.url))) await aplicar(aba, false); }).catch(() => {}); });
 chrome.tabs.onRemoved.addListener(aba => dnr.updateSessionRules({removeRuleIds: [aba]}).catch(() => {}));
 chrome.storage.onChanged.addListener(m => { if (m.paineis) registrarPonte(); });
 chrome.runtime.onStartup.addListener(registrarPonte);
-// instalada ou atualizada: registra a ponte; sem endereco do painel, abre as opcoes para a pessoa informar
-chrome.runtime.onInstalled.addListener(async () => { registrarPonte(); if (!(await paineis()).length) chrome.runtime.openOptionsPage(); });
+// Instalada ou atualizada. Baixada pelo botao do painel, vem com o endereco dele (painel.json): guarda sozinha, sem
+// ninguem digitar. Depois registra a ponte e recarrega as abas do painel abertas: na instalacao elas passam a
+// enxergar a extensao; na atualizacao, a ponte antiga ficou orfa (nao fala mais com a extensao). A aba recarregada
+// religa a Interacao sozinha se estava ligada. Sem endereco nenhum, abre as opcoes para a pessoa informar.
+async function enderecoDoDownload() {
+  try {
+    const {paineis: novos} = await (await fetch(chrome.runtime.getURL("painel.json"))).json();
+    const l = await paineis(), validos = (Array.isArray(novos) ? novos : []).map(origemDe).filter(o => o && !l.includes(o));
+    if (validos.length) await chrome.storage.local.set({paineis: [...l, ...validos]});
+  } catch {}   // baixada sem endereco (ou instalada de outro jeito): nada a fazer
+}
+chrome.runtime.onInstalled.addListener(() => emFila(async () => {
+  await enderecoDoDownload();
+  const l = await paineis();
+  await registrarPonte();
+  if (!l.length) return chrome.runtime.openOptionsPage();
+  for (const t of await chrome.tabs.query({})) if (l.includes(origemDe(t.url))) await chrome.tabs.reload(t.id).catch(() => {});
+}).catch(e => console.error("instalação:", e)));
