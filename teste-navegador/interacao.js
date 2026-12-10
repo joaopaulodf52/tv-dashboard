@@ -8,7 +8,8 @@ const PAINEL = `http://127.0.0.1:${P}`, SITE = `http://localhost:${Q}`;
 const CENARIO_PAINEL = process.env.PAINEL_REAL;   // tarefa 3: endereco do painel de verdade (opcional)
 
 const PAGINA = `<!doctype html><meta charset="utf-8"><title>painel de mentira</title><body><script>
-window.carregados = [];
+window.carregados = []; window.mudancas = [];
+document.addEventListener("gti-interacao-mudou", e => mudancas.push(JSON.parse(e.detail)));
 addEventListener("message", e => { if (e.data && e.data.carregou) carregados.push(e.data.carregou); });
 window.pedir = p => new Promise(ok => {
   const id = Math.random().toString(36).slice(2);
@@ -85,8 +86,13 @@ const confere = (cond, msg) => { assert.ok(cond, msg); ok.push(msg); console.log
   const fundo = await conectar(sw.webSocketDebuggerUrl);
   const origens = [PAINEL].concat(CENARIO_PAINEL ? [CENARIO_PAINEL] : []);
   await fundo.ev(`chrome.storage.local.set({paineis: ${JSON.stringify(origens)}}).then(() => 1)`);
+  await dorme(800);   // a extensao registra a ponte nos enderecos novos
+  // id da aba do Chrome pela URL (cada aba do teste tem um ?marcador proprio)
+  const abaId = m => fundo.ev(`chrome.tabs.query({}).then(ts => (ts.find(t => (t.url || "").includes(${JSON.stringify(m)})) || {}).id)`);
+  const regras = id => fundo.ev(`chrome.declarativeNetRequest.getSessionRules().then(rs => rs.filter(r => r.id === ${id}).length)`);
+  const selo = id => fundo.ev(`chrome.action.getBadgeText({tabId: ${id}})`);
 
-  const a = await aba(PAINEL + "/pagina");
+  const a = await aba(PAINEL + "/pagina?aba-a");
   confere(await pronto(a), "o painel autorizado detecta o complemento");
   confere(!(await carrega(a, SITE + "/bloqueado", "bloqueado")), "desligado: o site que bloqueia continua bloqueado (como hoje)");
   confere((await a.ev(`pedir("estado")`)).ligado === false, "começa desligado");
@@ -94,12 +100,25 @@ const confere = (cond, msg) => { assert.ok(cond, msg); ok.push(msg); console.log
   confere(r.ok && r.ligado, "ligar responde ligado");
   confere(await carrega(a, SITE + "/bloqueado", "bloqueado"), "ligado: o site que bloqueia aparece na área");
   confere(await carrega(a, SITE + "/login", "bloqueado"), "ligado: vale também depois de redirecionar (login)");
+  const idA = await abaId("aba-a");
+  confere(await selo(idA) === "ON", "ligado: selo ON no botão da extensão, nesta aba");
 
-  const b = await aba(PAINEL + "/pagina");
+  const b = await aba(PAINEL + "/pagina?aba-b");
   confere(await pronto(b), "segunda aba do painel detecta o complemento");
   confere(!(await carrega(b, SITE + "/bloqueado", "bloqueado")), "ligar numa aba não libera outra aba");
   await carrega(b, SITE + "/atacante", "atacante"); await dorme(300);
   confere((await b.ev(`pedir("estado")`)).ligado === false, "um site dentro de uma área não consegue ligar a Interação");
+  confere((await b.ev(`pedir("aba-alternar")`)).semResposta, "a página não usa os pedidos internos da extensão");
+  const idB = await abaId("aba-b");
+  confere((await fundo.ev(`alternarAba(${idB})`)).ligado === true, "botão da extensão liga a aba");
+  await dorme(300);
+  confere((await b.ev("mudancas")).some(m => m.ligado === true), "a página é avisada quando liga pelo botão da extensão");
+  confere(await carrega(b, SITE + "/bloqueado", "bloqueado"), "ligado pelo botão da extensão: o site aparece");
+  await fundo.ev(`alternarAba(${idB})`); await dorme(300);
+  confere((await b.ev("mudancas")).some(m => m.ligado === false) && !(await carrega(b, SITE + "/bloqueado", "bloqueado")), "desligar pelo botão da extensão avisa e bloqueia");
+  await b.ev(`pedir("ligar")`);
+  await b.cmd("Page.navigate", {url: `http://localhost:${P}/pagina?saiu`}); await dorme(1000);
+  confere(await regras(idB) === 0 && await selo(idB) === "", "aba que sai do painel para outro endereço desliga na hora");
 
   const outro = await aba(`http://localhost:${P}/pagina`);
   await dorme(800);
