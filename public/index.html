@@ -168,6 +168,11 @@ input.bad{border-color:var(--red)}
 .fab button{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:rgba(17,23,34,.88);border:1px solid var(--line2);backdrop-filter:blur(8px);box-shadow:var(--sh);transition:background var(--t),transform var(--t)}
 .fab button:hover{background:var(--panel3);transform:translateY(-1px)}.fab svg{width:19px;height:19px}
 #display.ativo .bar,#display.ativo .prog,#display.ativo~.fab{opacity:1}#display.ativo~.fab{pointer-events:auto}
+/* interacao ligada: botao aceso e selo fixo (a barra some sozinha; o selo lembra que os sites estao liberados) */
+.fab button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+#selo-interacao{position:fixed;left:16px;top:16px;z-index:10;padding:5px 11px;border-radius:999px;background:rgba(17,23,34,.88);border:1px solid var(--blue);color:#cfe0ff;font-size:12.5px;font-weight:600;pointer-events:none}
+#display.hidden~#selo-interacao{display:none}
+#m-interacao a.btn.ghost{color:inherit}.mi-passos{margin:6px 0 0;padding-left:1.3em;display:grid;gap:8px;font-size:14px;line-height:1.5}.mi-passos code{overflow-wrap:anywhere}
 /* iframe engole o mousemove: esta camada invisivel pega o 1o movimento em repouso e sai da frente enquanto a tela esta "ativa" */
 #vigia{position:fixed;inset:0;z-index:5}#display.ativo~#vigia,#display.usando~#vigia{pointer-events:none}
 #display:not(.ativo){cursor:none}
@@ -238,6 +243,7 @@ input.bad{border-color:var(--red)}
 <section id="display" class="hidden"></section>
 <div id="vigia" class="hidden"></div>
 <div class="fab hidden" id="fab">
+  <button id="b-interacao" aria-pressed="false" title="Interação: deixar usar nas áreas os sites que bloqueiam o painel (WhatsApp Web, Outlook, Google…)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12V5a1.5 1.5 0 0 1 3 0v6M12 10V4a1.5 1.5 0 0 1 3 0v7M15 10.5V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-.8a6 6 0 0 1-4.9-2.6L3.6 13.6a1.5 1.5 0 0 1 2.3-1.9L9 15"/></svg></button>
   <button id="b-fs" title="Tela cheia (F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/></svg></button>
   <button id="b-back" title="Configurar (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
 </div>
@@ -325,6 +331,21 @@ input.bad{border-color:var(--red)}
     <p class="dica">A conta nova e a senha redefinida ganham uma senha temporária: repasse à pessoa, que troca no primeiro acesso. Redefinir desconecta as TVs da conta.</p>
   </div>
 </div>
+<!-- interacao: complemento do navegador que deixa usar nas areas os sites que bloqueiam iframe -->
+<div class="modal hidden" id="m-interacao" role="dialog" aria-modal="true" aria-labelledby="mi-t">
+  <div class="box">
+    <div class="box-h"><div><h3 id="mi-t">Interação</h3><p>WhatsApp Web, Outlook, Google e outros sites recusam ser abertos dentro de outra página e ficam em branco nas áreas. O complemento <b>GTI-UIT Interação</b> (Chrome ou Edge) libera esses sites só neste painel e só enquanto este botão estiver ligado.</p></div>
+      <button class="ico" data-fechar title="Fechar (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <ol class="mi-passos">
+      <li>Baixe o complemento e descompacte o arquivo numa pasta que não será apagada.</li>
+      <li>No navegador, abra <code>chrome://extensions</code> (no Edge, <code>edge://extensions</code>), ligue o <b>Modo do desenvolvedor</b> e clique em <b>Carregar sem compactação</b>, escolhendo a pasta.</li>
+      <li>Na página de opções do complemento, informe este endereço: <code id="mi-origem"></code> e salve.</li>
+      <li>Recarregue o painel e clique de novo em <b>Interação</b>.</li>
+    </ol>
+    <div class="box-f"><a class="btn ghost" href="manual.html#interacao" target="_blank" rel="noopener">Passo a passo no manual</a><a class="btn primary" href="complemento.zip" download>Baixar o complemento</a></div>
+  </div>
+</div>
+<div id="selo-interacao" class="hidden" role="status">Interação ligada</div>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script src="util.js"></script>
@@ -946,6 +967,36 @@ async function voltar() {
 $("#b-back").onclick = voltar;
 const telaCheia = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => toast("Tela cheia bloqueada pelo navegador", "err"));
 $("#b-fs").onclick = telaCheia;
+
+/* ---------- Interacao: complemento do navegador que libera nas areas os sites que bloqueiam iframe ----------
+   Desligado (padrao em toda abertura da pagina) o painel e o de sempre. Ligado, o complemento tira o bloqueio so dos
+   quadros desta aba e as areas recarregam. Conversa por eventos no document (o complemento so ouve nos enderecos
+   que a pessoa informou nas opcoes dele). */
+let interacao = false;
+function pedirComplemento(pedido) {
+  return new Promise(ok => {
+    const id = Math.random().toString(36).slice(2);
+    const fim = d => { document.removeEventListener("gti-interacao-resposta", f); clearTimeout(t); ok(d); };
+    const f = e => { let d; try { d = JSON.parse(e.detail); } catch { return; } if (d && d.id === id) fim(d); };
+    const t = setTimeout(() => fim({ok: false, erro: "o complemento não respondeu: recarregue a página"}), 2000);
+    document.addEventListener("gti-interacao-resposta", f);
+    document.dispatchEvent(new CustomEvent("gti-interacao", {detail: JSON.stringify({pedido, id})}));
+  });
+}
+function mostrarInteracao() {
+  $("#b-interacao").classList.toggle("on", interacao); $("#b-interacao").setAttribute("aria-pressed", String(interacao));
+  $("#selo-interacao").classList.toggle("hidden", !interacao);
+}
+$("#b-interacao").onclick = async () => {
+  if (!document.documentElement.dataset.gtiInteracao) { $("#mi-origem").textContent = location.origin; return abrirModal("#m-interacao"); }
+  const r = await pedirComplemento(interacao ? "desligar" : "ligar");
+  if (!r.ok) return toast("Interação: " + (r.erro || "não funcionou"), "err");
+  interacao = !!r.ligado; mostrarInteracao();
+  areas.forEach(a => a.recarregar());   // os sites entram (ou voltam a ficar bloqueados) ja nesta troca
+  toast(interacao ? "Interação ligada: clique numa área para usar o site" : "Interação desligada: painel no modo padrão");
+};
+// voltou pelo historico (pagina guardada): o complemento ja desligou esta aba; a tela acompanha
+addEventListener("pageshow", e => { if (e.persisted && interacao) { interacao = false; mostrarInteracao(); } });
 document.addEventListener("keydown", e => {
   if (e.key === "Escape") { if ([...document.querySelectorAll(".modal")].some(m => !m.classList.contains("hidden"))) fecharModais(); else voltar(); }
   if ((e.key === "f" || e.key === "F") && !$("#display").classList.contains("hidden")) telaCheia();

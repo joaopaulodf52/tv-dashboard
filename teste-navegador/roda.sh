@@ -5,6 +5,8 @@ set -e
 cd "$(dirname "$0")/.."
 N=tvt-cdp-$$
 docker run -d --rm --name $N --network none -v "$PWD/complemento:/ext:ro" --entrypoint chromium-browser zenika/alpine-chrome:124 \
-  --no-sandbox --headless=new --disable-gpu --remote-debugging-port=9222 --load-extension=/ext --disable-extensions-except=/ext about:blank >/dev/null
+  --no-sandbox --headless=new --disable-gpu --disable-dev-shm-usage --remote-debugging-port=9222 --load-extension=/ext --disable-extensions-except=/ext about:blank >/dev/null
 trap 'docker rm -f $N >/dev/null 2>&1' EXIT
-docker run --rm --network container:$N -u node -v "$PWD:/src:ro" -w /src node:26-alpine node teste-navegador/interacao.js
+# painel de verdade (server.js) na porta 3000 da mesma rede do navegador, para o cenario do botao
+docker run --rm --network container:$N -u node -v "$PWD:/src:ro" -w /src -e DADOS_DIR=/tmp/d -e PORT=3000 -e DEPURAR node:26-alpine \
+  sh -c 'node server.js >/tmp/painel.log 2>&1 & sleep 1; PAINEL_REAL=http://127.0.0.1:3000 node teste-navegador/interacao.js'

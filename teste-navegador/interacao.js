@@ -44,7 +44,9 @@ http.createServer((req, res) => {
 const dorme = ms => new Promise(ok => setTimeout(ok, ms));
 async function conectar(wsUrl) {
   const ws = new WebSocket(wsUrl); let n = 0; const pend = {};
-  ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id && pend[m.id]) { pend[m.id](m); delete pend[m.id]; } };
+  ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id && pend[m.id]) { pend[m.id](m); delete pend[m.id]; }
+    if (m.method === "Page.javascriptDialogOpening") console.log("DIALOGO:", m.params.type, m.params.message);
+    if (process.env.DEPURAR && m.method && /^(Inspector|Runtime\.exception|Page\.frameNavigated|Page\.loadEventFired)/.test(m.method)) console.log("EV:", m.method, JSON.stringify(m.params).slice(0, 200)); };
   await new Promise((ok, falha) => { ws.onopen = ok; ws.onerror = falha; });
   const cmd = (method, params = {}) => new Promise(ok => { const i = ++n; pend[i] = ok; ws.send(JSON.stringify({id: i, method, params})); });
   const ev = async x => {
