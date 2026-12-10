@@ -81,6 +81,12 @@
   }
 
   // Enquadramento: a pagina e desenhada numa "tela virtual" (vw x vh, ex.: 1920x1080) e reduzida para a area (aw x ah).
+  // preencher: a tela virtual ganha a proporcao da area (mesma escala do "conter"): a pagina se reorganiza nesse
+  // tamanho e ocupa a area toda, sem faixas e sem distorcer. Ex.: Full HD numa area 1200x400 -> pagina de 3240x1080.
+  function virtualPreencher(aw, ah, bw, bh) {
+    const s = Math.min(aw / bw, ah / bh);
+    return [Math.round(aw / s), Math.round(ah / s)];
+  }
   // conter: mantem a proporcao e centraliza (pode sobrar faixa). esticar: preenche a area toda (pode distorcer um pouco).
   function encaixe(aw, ah, vw, vh, ajuste) {
     let sx = aw / vw, sy = ah / vh;
@@ -143,14 +149,14 @@
   // Vale para o que esta guardado no navegador e para o que vem do servidor (painel da conta).
   const RESOLUCOES = ["auto", "1280x720", "1920x1080", "2560x1440", "3840x2160", "1080x1920", "2160x3840"];   // os dois ultimos: TV em pe
   const AREAS = 6;   // maximo de areas de uma forma
-  const padrao = () => ({layout: 4, mode: "settings", tela: {resolucao: "auto", ajuste: "conter"}, quadrants: Array.from({length: AREAS}, () => ({links: []}))});
+  const padrao = () => ({layout: 4, mode: "settings", tela: {resolucao: "auto", ajuste: "preencher"}, quadrants: Array.from({length: AREAS}, () => ({links: []}))});
   function normalizar(c) {
     if (!c || typeof c !== "object" || Array.isArray(c)) throw new Error("a configuracao precisa ser um objeto");
     const layout = Number(c.layout) >= 1 && Number(c.layout) <= AREAS && Number.isInteger(Number(c.layout)) ? Number(c.layout) : 4;
     const mode = c.mode === "display" ? "display" : "settings";
     const t = c.tela && typeof c.tela === "object" ? c.tela : {};
     const tela = {resolucao: RESOLUCOES.includes(String(t.resolucao)) ? String(t.resolucao) : "auto",
-                  ajuste: t.ajuste === "esticar" ? "esticar" : "conter"};
+                  ajuste: ["conter", "esticar", "preencher"].includes(t.ajuste) ? t.ajuste : "preencher"};
     // vertical: TV ou monitor em pe; so vale se ha forma em pe com esse numero de areas
     if (t.vertical === true && Object.values(FORMAS).some(f => f.v && f.n === layout)) tela.vertical = true;
     const forma = formaDe({layout, tela: {vertical: tela.vertical, forma: t.forma}});
@@ -198,7 +204,7 @@
     return !/^\/maps\/embed|\/calendar\.html$/i.test(u.pathname);
   }
 
-  const api = {viaProxy, normalizar, padrao, FORMAS, formaDe, divisorias, AREAS, nomeMidia, paraEmbed, lerTempo, mostrarTempo, urlOk, tipoMidia, encaixe, precisaInteracao};
+  const api = {viaProxy, normalizar, padrao, FORMAS, formaDe, divisorias, AREAS, nomeMidia, paraEmbed, lerTempo, mostrarTempo, urlOk, tipoMidia, encaixe, virtualPreencher, precisaInteracao};
   if (typeof module !== "undefined") module.exports = api;
   else Object.assign(raiz, api);
 })(this);

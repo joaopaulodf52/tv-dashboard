@@ -85,6 +85,7 @@ Numa área pequena, um dashboard responsivo se reorganiza, aperta e corta. Para 
 | **HD / Full HD / QHD / 4K** | força 1280×720, 1920×1080, 2560×1440 ou 3840×2160. Com 4K o dashboard mostra mais conteúdo, com letra menor. Use Full HD para os dashboards ficarem iguais em TVs diferentes |
 | **Full HD em pé / 4K em pé** | 1080×1920 ou 2160×3840; só nos layouts verticais |
 | **Vertical, 2 ou 3 áreas, Tela da TV** | a tela virtual é a própria área (mais larga que alta), sem faixas; com Full HD, o dashboard aparece como numa TV deitada, reduzido |
+| **Preencher** (padrão) | a página abre no formato da própria área e se reorganiza: ocupa tudo, sem faixas nem distorção |
 | **Conter** | mantém a proporção, sem cortar. Pode sobrar uma faixa preta (ex.: área alta do layout de 3) |
 | **Esticar** | preenche a área toda, com uma pequena distorção quando a proporção é diferente |
 
