@@ -284,6 +284,14 @@ Sites que mandam `X-Frame-Options` ou a CSP `frame-ancestors` não abrem dentro 
 
 Para conferir um site: `curl -sI http://site | grep -i -E "x-frame|frame-ancestors"`.
 
+### Sites de terceiros (WhatsApp Web, Outlook, Google…): botão Interação
+
+Esses não se liberam no sistema nem pelo proxy (bloqueiam login por intermediário, e as sessões passariam pelo servidor). O complemento `complemento/` (Chrome/Edge, Manifest V3), baixado em `/complemento.zip`, faz isso no navegador da TV, só quando a pessoa liga o botão **Interação** na exibição:
+
+- regra de sessão do `declarativeNetRequest` por aba (`tabIds`, `resourceTypes: ["sub_frame"]`) que remove `X-Frame-Options` e `Content-Security-Policy` das páginas dentro das áreas; recarregar, sair do painel ou fechar a aba desliga;
+- a página fala com o complemento por eventos no `document`, e ele só responde nas origens informadas nas opções (um iframe ou outro site não liga);
+- passo a passo no manual (seção *Interação*). Teste no Chromium headless: `sh teste-navegador/roda.sh` (sem rede externa).
+
 ## Confiabilidade na TV
 
 | Situação | O que o painel faz |

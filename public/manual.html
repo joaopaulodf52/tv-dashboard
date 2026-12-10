@@ -50,7 +50,7 @@ th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);verti
 <nav>
   <a href="#comecar">Comece em 4 passos</a><a href="#layout">Layout e divisórias</a><a href="#enquadrar">Enquadramento</a>
   <a href="#conteudo">Links, tempo e zoom</a><a href="#midia">Imagens e vídeos</a><a href="#exibir">Modo exibição</a>
-  <a href="#login">Login nos dashboards</a><a href="#conta">Sua conta: levar para a TV</a><a href="#proxies">Proxies de dashboards</a><a href="#privacidade">Privacidade</a>
+  <a href="#login">Login nos dashboards</a><a href="#interacao">Interação: WhatsApp, Outlook, Google…</a><a href="#conta">Sua conta: levar para a TV</a><a href="#proxies">Proxies de dashboards</a><a href="#privacidade">Privacidade</a>
   <a href="#rede">Dashboards da rede local</a><a href="#problemas">Problemas comuns</a>
 </nav>
 <main>
@@ -154,6 +154,25 @@ th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);verti
   </ol>
   <div class="box aviso">⚠️ Se o dashboard pedir login de novo a cada troca, o problema está no sistema e não no painel: ele não guarda a sessão quando é mostrado dentro de outra página. Veja <a href="#problemas">Problemas comuns</a>, ou use <i>↗ Abrir em nova aba</i> uma vez para fazer o login.</div>
 
+  <h2 id="interacao">Interação: WhatsApp Web, Outlook, Google e outros sites</h2>
+  <p>Esses sites recusam ser mostrados dentro de outra página e ficam em branco nas áreas. O complemento <b>GTI-UIT Interação</b>, instalado no Chrome ou no Edge do computador ligado à TV, libera esses sites <b>só neste painel</b> e <b>só enquanto o botão Interação estiver ligado</b>. Desligado, o painel funciona como sempre.</p>
+  <h3>Instalar (uma vez por computador)</h3>
+  <ol>
+    <li>Baixe o complemento: <a href="complemento.zip" download>gti-uit-interacao.zip</a>. Descompacte numa pasta que não será apagada (ex.: <code>Documentos\gti-uit-interacao</code>).</li>
+    <li>Abra <code>chrome://extensions</code> (no Edge, <code>edge://extensions</code>), ligue o <b>Modo do desenvolvedor</b> e clique em <b>Carregar sem compactação</b>, escolhendo a pasta.</li>
+    <li>A página de opções do complemento abre sozinha: informe o endereço do painel exatamente como aparece na barra (ex.: <code>http://172.20.0.23:8080</code>) e clique em <b>Salvar</b>. Para abrir as opções depois: ícone de complementos → GTI-UIT Interação → Opções.</li>
+    <li>Permita cookies de terceiros para o painel, senão os sites pedem login de novo: cadeado ao lado do endereço → <b>Configurações do site</b> → <b>Cookies de terceiros: Permitir</b> (no Edge: Configurações → Cookies e permissões de site → Permitir).</li>
+    <li>Recarregue o painel.</li>
+  </ol>
+  <h3>Usar</h3>
+  <ol>
+    <li>Na exibição, mexa o mouse e clique no botão <b>✋ Interação</b> (no alto, à direita). Ele fica azul, aparece o selo <span class="selo">Interação ligada</span> e as áreas recarregam já com os sites.</li>
+    <li>Clique na área que quiser e use o site normalmente: login, QR code do WhatsApp, digitar, rolar. Veja <a href="#login">Login e navegação</a>.</li>
+    <li>Para voltar ao modo padrão, clique de novo em <b>Interação</b>. Recarregar a página ou religar a TV também volta ao padrão: é preciso clicar de novo.</li>
+  </ol>
+  <div class="box aviso">⚠️ Alguns sites conferem por conta própria se estão dentro de outra página (ex.: a tela de login do Google) e podem recusar mesmo assim. Use <i>↗ Abrir em nova aba</i> para entrar uma vez; com os cookies de terceiros permitidos, a área passa a usar essa sessão. O WhatsApp Web guarda a sessão separada: leia o QR code dentro da própria área.</div>
+  <div class="box dica">🔒 O complemento não envia nada para o servidor do painel nem para ninguém: só tira, nos quadros desta aba, o aviso que os sites mandam para não serem embutidos. Outro site não consegue ligá-lo, e ele não age em outras abas.</div>
+
   <h2 id="conta">Sua conta: levar a configuração para a TV</h2>
   <p>O painel funciona sem login. Se você quiser usar a mesma configuração em outra TV ou outro navegador, crie uma conta e guarde nela os seus painéis. Cada painel tem um nome (ex.: <i>TV Sala NOC</i>, <i>TV Recepção</i>) e guarda layout, enquadramento e os itens de cada área.</p>
   <h3>Guardar no computador</h3>
@@ -242,7 +261,7 @@ th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);verti
   <ul>
     <li><b>Grafana:</b> <code>GF_SECURITY_ALLOW_EMBEDDING=true</code></li>
     <li><b>Zabbix:</b> Administração → Geral → Outros → “Use X-Frame-Options”, deixe vazio ou com o endereço do painel.</li>
-    <li>Sites grandes (Google, bancos, redes sociais) não permitem, e não há o que fazer pelo painel.</li>
+    <li>Sites grandes (WhatsApp Web, Outlook, Google, redes sociais) não permitem: use o complemento e o botão <a href="#interacao">Interação</a>.</li>
   </ul>
   <h3>O dashboard pede login toda hora</h3>
   <p>O cookie de sessão é bloqueado dentro de iframe. No Grafana, use <code>GF_SECURITY_COOKIE_SAMESITE=none</code> com <code>GF_SECURITY_COOKIE_SECURE=true</code> (exige https). Outra saída é criar uma conta de visualização anônima (<code>GF_AUTH_ANONYMOUS_ENABLED=true</code>) para a TV.</p>
