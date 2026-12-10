@@ -384,7 +384,7 @@ const RES = [["auto", "Tela da TV", "a resolução atual"], ["1280x720", "HD", "
              ["2560x1440", "QHD", "2560 × 1440"], ["3840x2160", "4K", "3840 × 2160"],
              ["1080x1920", "Full HD em pé", "1080 × 1920"], ["2160x3840", "4K em pé", "2160 × 3840"]];
 const EM_PE = ["1080x1920", "2160x3840"];   // resolucoes de TV em pe: so aparecem nos layouts verticais
-const AJ = [["conter", "Conter", "inteiro, sem cortar"], ["esticar", "Esticar", "preenche a área toda"]];
+const AJ = [["preencher", "Preencher", "ocupa a área, sem distorcer"], ["conter", "Conter", "proporção da TV, com faixas"], ["esticar", "Esticar", "ocupa a área, distorcendo"]];
 const ICO = {
   pega: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>',
   up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg>',
@@ -838,7 +838,8 @@ const telaVirtual = (w, h) => cfg.tela.resolucao !== "auto" ? cfg.tela.resolucao
   : cfg.tela.vertical && cfg.layout > 1 ? [w, h] : [innerWidth, innerHeight];
 function enquadrar(cell) {
   const w = cell.clientWidth, h = cell.clientHeight; if (!w || !h) return;
-  const [bw, bh] = telaVirtual(w, h);
+  let [bw, bh] = telaVirtual(w, h);
+  if (cfg.tela.ajuste === "preencher") [bw, bh] = virtualPreencher(w, h, bw, bh);   // pagina na proporcao da area
   cell.querySelectorAll(".slot").forEach(slot => {
     const z = (Number(slot.dataset.zoom) || 100) / 100, f = slot.querySelector(".moldura"), m = slot.querySelector("img, video");
     if (f) {
