@@ -41,7 +41,9 @@ for (const [rota, buf] of Object.entries(BRUTOS)) {
 // com os arquivos de complemento/ (metodo "stored", sem compressao: os arquivos sao pequenos e o zip fica simples).
 function zipar(dir) {
   const locais = [], centrais = []; let pos = 0;
-  for (const nome of fs.existsSync(dir) ? fs.readdirSync(dir).sort() : []) {
+  // subpastas entram com "/" no nome (icones/16.png); so arquivos
+  const nomes = fs.existsSync(dir) ? fs.readdirSync(dir, {recursive: true}).filter(n => fs.statSync(path.join(dir, n)).isFile()).map(n => n.split(path.sep).join("/")).sort() : [];
+  for (const nome of nomes) {
     const dados = fs.readFileSync(path.join(dir, nome)), n = Buffer.from(nome), crc = zlib.crc32(dados);
     const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(0x0800, 6);   // utf-8
     h.writeUInt32LE(crc, 14); h.writeUInt32LE(dados.length, 18); h.writeUInt32LE(dados.length, 22); h.writeUInt16LE(n.length, 26);
@@ -57,6 +59,9 @@ function zipar(dir) {
   return Buffer.concat([...locais, central, fim]);
 }
 const COMPLEMENTO = zipar(path.join(__dirname, "complemento"));
+// versao da extensao servida: o painel avisa quando a instalada no navegador e mais antiga
+let VERSAO_EXTENSAO = null;
+try { VERSAO_EXTENSAO = JSON.parse(fs.readFileSync(path.join(__dirname, "complemento", "manifest.json"), "utf8")).version; } catch {}
 // Cabecalhos de seguranca das paginas. CSP: so rodam os scripts do proprio painel (arquivos daqui e os blocos inline
 // conferidos pelo hash, calculado ao subir): um texto injetado numa pagina nao executa. Imagem, video e iframe podem vir
 // de qualquer http(s): e o que a pessoa cadastra nas areas. Ninguem embute o painel; nada de plugin/base/form externos.
@@ -121,7 +126,7 @@ const servidor = http.createServer((req, res) => {
   let rota;
   try { rota = decodeURIComponent(new URL(req.url, "http://x").pathname); } catch { return json(res, 400, {erro: "url invalida"}); }
   if (rota === "/health") return json(res, 200, {ok: true, versao: VERSAO});
-  if (rota === "/api/info" && req.method === "GET") return json(res, 200, {versao: VERSAO_INFO, proxies: PROXIES, contas: CONTAS.ativo(), cadastro: CONTAS.cadastro(), proxyUsuarios: proxies.usuarios ? proxies.usuarios.modelo : null});
+  if (rota === "/api/info" && req.method === "GET") return json(res, 200, {versao: VERSAO_INFO, proxies: PROXIES, contas: CONTAS.ativo(), cadastro: CONTAS.cadastro(), proxyUsuarios: proxies.usuarios ? proxies.usuarios.modelo : null, extensao: VERSAO_EXTENSAO});
   if (rota === "/api/proxies" && req.method === "GET") return json(res, 200, PROXY.estados(CFG_PROXY, proxies));   // saude dos proxies (sem token)
   if (/^\/api\/(conta|paineis|midia|admin)(\/|$)/.test(rota)) { CONTAS.rota(req, res, rota, ipCliente(req)); return; }
   if (req.method !== "GET" && req.method !== "HEAD") return json(res, 405, {erro: "metodo nao permitido"});

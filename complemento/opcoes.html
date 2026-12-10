@@ -1,16 +1,20 @@
 <!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><title>GTI-UIT Interação: opções</title>
-<style>
-body{font:15px/1.5 system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 16px;color:#1f2937}
-h1{font-size:20px}textarea{width:100%;min-height:90px;font:14px ui-monospace,monospace;padding:8px;box-sizing:border-box}
-button{margin-top:10px;padding:8px 16px;font:inherit;cursor:pointer}.msg{margin-left:10px}.erro{color:#b91c1c}.ok{color:#047857}
-small{color:#6b7280}
-</style></head>
-<body>
-<h1>GTI-UIT Interação</h1>
-<p>Informe o endereço do painel, um por linha, exatamente como aparece na barra do navegador (ex.: <code>http://172.20.0.23:8080</code> ou <code>https://dashboard.exemplo.gov.br</code>).</p>
-<textarea id="paineis" spellcheck="false" aria-label="Endereços do painel"></textarea>
-<div><button id="salvar">Salvar</button><span id="msg" class="msg" role="status"></span></div>
-<p><small>O complemento só age nesses endereços e só enquanto o botão <b>Interação</b> estiver ligado na exibição. Depois de salvar, recarregue a página do painel.</small></p>
-<script src="opcoes.js"></script>
-</body></html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>GTI-UIT Interação: opções</title><link rel="stylesheet" href="estilo.css">
+<style>main{max-width:680px;margin:40px auto;padding:0 16px;display:grid;gap:16px}textarea{width:100%;min-height:96px;font:14px ui-monospace,Consolas,monospace;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--txt)}
+.linha{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}#msg.erro{color:var(--red)}#msg.ok{color:var(--green)}ol{margin:6px 0 0;padding-left:1.3em}</style></head>
+<body><main>
+<div class="cab"><img src="icones/48.png" alt=""><div><h1>GTI-UIT Interação</h1><small id="versao"></small></div></div>
+<section class="cartao">
+  <h2><label for="paineis">Endereços do painel</label></h2>
+  <p class="mut" style="margin:0 0 8px">Um por linha, como aparece na barra do navegador (ex.: <code>http://172.20.0.23:8080</code> ou <code>https://dashboard.exemplo.gov.br</code>). A extensão só age nesses endereços.</p>
+  <textarea id="paineis" spellcheck="false"></textarea>
+  <div class="linha"><button class="btn primary" id="salvar">Salvar</button><span id="msg" role="status"></span></div>
+</section>
+<section class="cartao">
+  <h2>Como usar</h2>
+  <ol><li>Salve o endereço do painel acima e recarregue a página do painel.</li>
+    <li>Na exibição, clique no botão ✋ <b>Interação</b> (ou no ícone desta extensão, na barra do navegador).</li>
+    <li>Permita cookies de terceiros para o endereço do painel (cadeado ao lado do endereço → Configurações do site → Cookies de terceiros: Permitir), senão os sites pedem login de novo.</li></ol>
+</section>
+<p class="priv"><b>Privacidade.</b> Nenhum dado de login (usuário, senha, cookies, mensagens) passa pelo servidor do painel nem fica guardado nele: o login acontece direto entre este navegador e o site (WhatsApp, Microsoft, Google…). A extensão não envia nada a ninguém e guarda só os endereços acima, neste navegador. Ligada, ela retira, só nos quadros da aba do painel, o aviso que os sites mandam para não serem abertos dentro de outra página.</p>
+</main><script src="opcoes.js"></script></body></html>

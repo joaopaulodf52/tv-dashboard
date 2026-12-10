@@ -284,13 +284,15 @@ Sites que mandam `X-Frame-Options` ou a CSP `frame-ancestors` não abrem dentro 
 
 Para conferir um site: `curl -sI http://site | grep -i -E "x-frame|frame-ancestors"`.
 
-### Sites de terceiros (WhatsApp Web, Outlook, Google…): botão Interação
+### Sites de terceiros (WhatsApp Web, Outlook, Google…): extensão Interação
 
-Esses não se liberam no sistema nem pelo proxy (bloqueiam login por intermediário, e as sessões passariam pelo servidor). O complemento `complemento/` (Chrome/Edge, Manifest V3), baixado em `/complemento.zip`, faz isso no navegador da TV, só quando a pessoa liga o botão **Interação** na exibição:
+Esses não se liberam no sistema nem pelo proxy (bloqueiam login por intermediário, e as sessões passariam pelo servidor). A extensão `complemento/` (Chrome/Edge, Manifest V3), baixada pelo botão **Extensão** do painel (`/complemento.zip`; a versão sai em `/api/info` → `extensao`), faz isso no navegador da TV, só quando a pessoa liga a **Interação** (botão ✋ da exibição ou ícone da extensão):
 
-- regra de sessão do `declarativeNetRequest` por aba (`tabIds`, `resourceTypes: ["sub_frame"]`) que remove `X-Frame-Options` e `Content-Security-Policy` das páginas dentro das áreas; recarregar, sair do painel ou fechar a aba desliga;
-- a página fala com o complemento por eventos no `document`, e ele só responde nas origens informadas nas opções (um iframe ou outro site não liga);
-- passo a passo no manual (seção *Interação*). Teste no Chromium headless: `sh teste-navegador/roda.sh` (sem rede externa).
+- regra de sessão do `declarativeNetRequest` por aba (`tabIds`, `resourceTypes: ["sub_frame"]`) que remove `X-Frame-Options` e `Content-Security-Policy` das páginas dentro das áreas; selo **ON** no ícone; recarregar, sair do painel para outro endereço ou fechar a aba desliga;
+- a ponte (`pagina.js`) é registrada por `chrome.scripting` só nos endereços das opções; a página fala com ela por eventos no `document`; um iframe ou outro site não liga;
+- recargas automáticas da TV religam a Interação de quem ligou naquela aba (`sessionStorage`); aba nova começa desligada;
+- nenhum dado de login passa pelo servidor nem fica guardado nele: dito na janela de download, nas opções e no manual;
+- fora da loja do Chrome, só "Carregar sem compactação" (Modo do desenvolvedor). Teste no Chromium headless: `sh teste-navegador/roda.sh` (sem rede externa).
 
 ## Confiabilidade na TV
 

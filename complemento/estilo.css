@@ -1,0 +1,16 @@
+/* visual do painel GTI-UIT (escuro; claro se o sistema estiver claro) */
+:root{--bg:#0b0f17;--panel:#111722;--panel2:#161e2b;--line:#222c3b;--txt:#e6ebf2;--mut:#93a0b4;--blue:#3b82f6;--green:#22c55e;--red:#f0566a;color-scheme:dark}
+@media (prefers-color-scheme:light){:root{--bg:#f4f6fa;--panel:#fff;--panel2:#f2f5f9;--line:#dde3ec;--txt:#1b2333;--mut:#5b6778;color-scheme:light}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+h1{font-size:17px;margin:0}h2{font-size:14px;margin:0 0 6px}
+.cab{display:flex;gap:10px;align-items:center}.cab img{width:32px;height:32px}.cab small{display:block;color:var(--mut);font-size:12px}
+.cartao{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.mut{color:var(--mut)}code{font:13px ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:38px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--txt);font:inherit;font-weight:600;cursor:pointer;text-decoration:none}
+.btn:hover{border-color:var(--mut)}.btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}.btn.perigo{border-color:var(--red);color:var(--red)}
+.btn:focus-visible,textarea:focus-visible,a:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid var(--line);color:var(--mut)}
+.pill.on{color:#fff;background:var(--green);border-color:var(--green)}
+.priv{border-left:3px solid var(--green);background:var(--panel2);border-radius:8px;padding:10px 12px;font-size:13px}
+a{color:var(--blue)}

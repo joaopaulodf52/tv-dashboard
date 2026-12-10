@@ -172,7 +172,9 @@ input.bad{border-color:var(--red)}
 .fab button.on{background:var(--blue);border-color:var(--blue);color:#fff}
 #selo-interacao{position:fixed;left:16px;top:16px;z-index:10;padding:5px 11px;border-radius:999px;background:rgba(17,23,34,.88);border:1px solid var(--blue);color:#cfe0ff;font-size:12.5px;font-weight:600;pointer-events:none}
 #display.hidden~#selo-interacao{display:none}
-#m-interacao a.btn.ghost{color:inherit}.mi-passos{margin:6px 0 0;padding-left:1.3em;display:grid;gap:8px;font-size:14px;line-height:1.5}.mi-passos code{overflow-wrap:anywhere}
+#m-interacao a.btn.ghost{color:inherit}.mi-priv{margin-top:12px;padding:12px 14px;border-radius:10px;border:1px solid #2fbf7166;border-left:4px solid #2fbf71;background:rgba(47,191,113,.08);font-size:14px;line-height:1.5}
+.mi-estado{margin:12px 0 0;font-weight:600;font-size:14px}.mi-estado.ok{color:#2fbf71}.mi-estado.velha{color:#f5b84a}
+.mi-passos{margin:10px 0 0;padding-left:1.3em;display:grid;gap:8px;font-size:14px;line-height:1.5}.mi-passos code{overflow-wrap:anywhere}
 /* iframe engole o mousemove: esta camada invisivel pega o 1o movimento em repouso e sai da frente enquanto a tela esta "ativa" */
 #vigia{position:fixed;inset:0;z-index:5}#display.ativo~#vigia,#display.usando~#vigia{pointer-events:none}
 #display:not(.ativo){cursor:none}
@@ -215,6 +217,7 @@ input.bad{border-color:var(--red)}
 <section id="settings" class="hidden">
   <header class="top">
     <div class="brand"><img class="logo" src="midia/codevasf-logo.svg" alt="Codevasf"><span class="sep" aria-hidden="true"></span><div><h1>GTI-UIT</h1><p>Painéis de monitoramento e indicadores operacionais</p></div></div>
+    <button class="btn ghost" id="b-extensao" title="Extensão GTI-UIT Interação: WhatsApp Web, Outlook, Google e outros sites nas áreas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12V5a1.5 1.5 0 0 1 3 0v6M12 10V4a1.5 1.5 0 0 1 3 0v7M15 10.5V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-.8a6 6 0 0 1-4.9-2.6L3.6 13.6a1.5 1.5 0 0 1 2.3-1.9L9 15"/></svg>Extensão</button>
     <a class="btn ghost" href="manual.html" target="_blank" rel="noopener" title="Como usar o painel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/></svg>Manual</a>
     <button class="btn ghost ico-t" id="b-tema" title="Tema claro" aria-label="Tema claro"></button>
     <button class="btn ghost" id="b-midia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>Mídia</button>
@@ -334,15 +337,19 @@ input.bad{border-color:var(--red)}
 <!-- interacao: complemento do navegador que deixa usar nas areas os sites que bloqueiam iframe -->
 <div class="modal hidden" id="m-interacao" role="dialog" aria-modal="true" aria-labelledby="mi-t">
   <div class="box">
-    <div class="box-h"><div><h3 id="mi-t">Interação</h3><p>WhatsApp Web, Outlook, Google e outros sites recusam ser abertos dentro de outra página e ficam em branco nas áreas. O complemento <b>GTI-UIT Interação</b> (Chrome ou Edge) libera esses sites só neste painel e só enquanto este botão estiver ligado.</p></div>
+    <div class="box-h"><div><h3 id="mi-t">Extensão GTI-UIT Interação</h3><p>WhatsApp Web, Outlook, Google e outros sites recusam ser abertos dentro de outra página e ficam em branco nas áreas. Esta extensão do Chrome ou do Edge libera esses sites <b>só neste painel</b> e <b>só enquanto a Interação estiver ligada</b>.</p></div>
       <button class="ico" data-fechar title="Fechar (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="mi-priv"><b>🔒 Seus logins ficam só com você.</b> Nenhum dado de login (usuário, senha, cookies, mensagens) passa pelo servidor do painel nem fica guardado nele: o login acontece direto entre este navegador e o site (WhatsApp, Microsoft, Google…). A extensão não envia nada a ninguém e guarda só o endereço do painel, neste navegador.</div>
+    <p class="mi-estado" id="mi-estado" role="status"></p>
     <ol class="mi-passos">
-      <li>Baixe o complemento e descompacte o arquivo numa pasta que não será apagada.</li>
-      <li>No navegador, abra <code>chrome://extensions</code> (no Edge, <code>edge://extensions</code>), ligue o <b>Modo do desenvolvedor</b> e clique em <b>Carregar sem compactação</b>, escolhendo a pasta.</li>
-      <li>Na página de opções do complemento, informe este endereço: <code id="mi-origem"></code> e salve.</li>
-      <li>Recarregue o painel e clique de novo em <b>Interação</b>.</li>
+      <li>Baixe a extensão e descompacte o arquivo numa pasta que não será apagada.</li>
+      <li>No navegador, abra <code>chrome://extensions</code> (no Edge, <code>edge://extensions</code>), ligue o <b>Modo do desenvolvedor</b> e clique em <b>Carregar sem compactação</b>, escolhendo a pasta. Para atualizar, troque os arquivos da pasta e clique em ↻ na extensão.</li>
+      <li>Nas opções da extensão, informe este endereço: <code class="mi-origem"></code> e salve. Ou abra o painel e clique no ícone ✋ da extensão → <b>Usar este endereço como painel</b>.</li>
+      <li>Permita cookies de terceiros para o painel (cadeado ao lado do endereço → Configurações do site → Cookies de terceiros: Permitir), senão os sites pedem login de novo.</li>
+      <li>Recarregue o painel. Na exibição, ligue pelo botão ✋ <b>Interação</b> ou pelo ícone da extensão.</li>
     </ol>
-    <div class="box-f"><a class="btn ghost" href="manual.html#interacao" target="_blank" rel="noopener">Passo a passo no manual</a><a class="btn primary" href="complemento.zip" download>Baixar o complemento</a></div>
+    <p class="dica">Fora da loja do Chrome, o navegador só aceita extensões pelo Modo do desenvolvedor e mostra um aviso sobre isso ao iniciar: é esperado.</p>
+    <div class="box-f"><a class="btn ghost" href="manual.html#interacao" target="_blank" rel="noopener">Passo a passo no manual</a><a class="btn primary" href="complemento.zip" download id="mi-baixar">Baixar a extensão</a></div>
   </div>
 </div>
 <div id="selo-interacao" class="hidden" role="status">Interação ligada</div>
@@ -375,8 +382,8 @@ const ICO = {
 let cfg = padrao();
 // proxies de dashboards configurados no servidor (PROXY_N_* no .env): links desses sistemas abrem pela porta do proxy
 let PROXIES = [], PROXIES_CONTA = [], CONTAS_ON = false, CONTA = null;   // PROXIES: do servidor (.env); PROXIES_CONTA: da conta conectada
-let CADASTRO_ON = true, infoFalhou = false, infoOk = false;   // infoOk: o servidor ja respondeu /api/info
-const infoServidor = api("api/info", {cache: "no-store"}).then(i => { PROXIES = i.proxies || []; CONTAS_ON = !!i.contas; CADASTRO_ON = i.cadastro !== false; versaoAtual = i.versao || null; infoOk = true; })
+let CADASTRO_ON = true, infoFalhou = false, infoOk = false, VERSAO_EXTENSAO = null;   // infoOk: o servidor ja respondeu /api/info
+const infoServidor = api("api/info", {cache: "no-store"}).then(i => { PROXIES = i.proxies || []; CONTAS_ON = !!i.contas; CADASTRO_ON = i.cadastro !== false; versaoAtual = i.versao || null; infoOk = true; VERSAO_EXTENSAO = i.extensao || null; })
   .catch(() => { infoFalhou = true; });
 const todosProxies = () => [...PROXIES_CONTA, ...PROXIES];   // os da conta primeiro: sao os escolhidos por quem usa a tela
 const final = u => paraEmbed(viaProxy(u, todosProxies(), location));
@@ -886,7 +893,12 @@ function criarArea(cell, links) {
     },
     parar() { limpar(); clearTimeout(limite); },
     // recria o item na tela (pagina com erro depois de queda de rede, memoria acumulada); a contagem segue
-    recarregar() { if (i >= 0 && !pausado) { esvaziar(atual); preencher(atual, links[i]); } },
+    // forcar: troca da Interacao (o site precisa entrar ou sair). Sem forcar (6 h, rede de volta), a area em uso
+    // (foco dentro dela: digitando, lendo mensagens) fica como esta
+    recarregar(forcar) {
+      if (i < 0 || pausado || (!forcar && cell.contains(document.activeElement))) return;
+      esvaziar(atual); preencher(atual, links[i]);
+    },
     unico: !rodar,
   };
   passo();
@@ -973,12 +985,19 @@ $("#b-fs").onclick = telaCheia;
    quadros desta aba e as areas recarregam. Conversa por eventos no document (o complemento so ouve nos enderecos
    que a pessoa informou nas opcoes dele). */
 let interacao = false;
+// escolha desta aba: recargas automaticas (deploy, servidor de volta) religam; aba nova ou navegador reiniciado nao
+const CHAVE_INTERACAO = "gti-uit-interacao";
+const lembrarInteracao = v => { try { v ? sessionStorage.setItem(CHAVE_INTERACAO, "1") : sessionStorage.removeItem(CHAVE_INTERACAO); } catch {} };
+const lembrada = () => { try { return sessionStorage.getItem(CHAVE_INTERACAO) === "1"; } catch { return false; } };
+const versaoExtensao = () => document.documentElement.dataset.gtiInteracao || "";
+const maisNova = (a, b) => { const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number);
+  for (let k = 0; k < 3; k++) if ((x[k] || 0) !== (y[k] || 0)) return (x[k] || 0) > (y[k] || 0); return false; };
 function pedirComplemento(pedido) {
   return new Promise(ok => {
     const id = Math.random().toString(36).slice(2);
     const fim = d => { document.removeEventListener("gti-interacao-resposta", f); clearTimeout(t); ok(d); };
     const f = e => { let d; try { d = JSON.parse(e.detail); } catch { return; } if (d && d.id === id) fim(d); };
-    const t = setTimeout(() => fim({ok: false, erro: "o complemento não respondeu: recarregue a página"}), 2000);
+    const t = setTimeout(() => fim({ok: false, erro: "a extensão não respondeu: recarregue a página"}), 2000);
     document.addEventListener("gti-interacao-resposta", f);
     document.dispatchEvent(new CustomEvent("gti-interacao", {detail: JSON.stringify({pedido, id})}));
   });
@@ -987,16 +1006,38 @@ function mostrarInteracao() {
   $("#b-interacao").classList.toggle("on", interacao); $("#b-interacao").setAttribute("aria-pressed", String(interacao));
   $("#selo-interacao").classList.toggle("hidden", !interacao);
 }
+function aplicarInteracao(ligado) {
+  interacao = !!ligado; lembrarInteracao(interacao); mostrarInteracao();
+  areas.forEach(a => a.recarregar(true));   // os sites entram (ou voltam a ficar bloqueados) ja nesta troca
+}
+function abrirExtensao() {
+  const inst = versaoExtensao(), disp = VERSAO_EXTENSAO, est = $("#mi-estado");
+  document.querySelectorAll(".mi-origem").forEach(c => c.textContent = location.origin);
+  if (!inst) { est.className = "mi-estado"; est.textContent = "Extensão não detectada neste endereço" + (disp ? ` · versão disponível: ${disp}` : "") + "."; }
+  else if (disp && maisNova(disp, inst)) { est.className = "mi-estado velha"; est.textContent = `Extensão desatualizada: instalada ${inst}, disponível ${disp}. Baixe de novo, troque os arquivos da pasta e clique em ↻ em chrome://extensions.`; }
+  else { est.className = "mi-estado ok"; est.textContent = `✓ Extensão instalada neste navegador (versão ${inst}).`; }
+  $("#mi-baixar").textContent = inst ? "Baixar de novo" : "Baixar a extensão";
+  abrirModal("#m-interacao");
+}
+$("#b-extensao").onclick = abrirExtensao;
 $("#b-interacao").onclick = async () => {
-  if (!document.documentElement.dataset.gtiInteracao) { $("#mi-origem").textContent = location.origin; return abrirModal("#m-interacao"); }
+  if (!versaoExtensao()) return abrirExtensao();
   const r = await pedirComplemento(interacao ? "desligar" : "ligar");
   if (!r.ok) return toast("Interação: " + (r.erro || "não funcionou"), "err");
-  interacao = !!r.ligado; mostrarInteracao();
-  areas.forEach(a => a.recarregar());   // os sites entram (ou voltam a ficar bloqueados) ja nesta troca
+  aplicarInteracao(r.ligado);
   toast(interacao ? "Interação ligada: clique numa área para usar o site" : "Interação desligada: painel no modo padrão");
 };
-// voltou pelo historico (pagina guardada): o complemento ja desligou esta aba; a tela acompanha
-addEventListener("pageshow", e => { if (e.persisted && interacao) { interacao = false; mostrarInteracao(); } });
+// ligou/desligou pelo icone da extensao na barra do navegador
+document.addEventListener("gti-interacao-mudou", e => { let d; try { d = JSON.parse(e.detail); } catch { return; } if (d) aplicarInteracao(d.ligado); });
+// extensao pronta nesta pagina: se esta aba estava com a Interacao ligada antes da recarga, religa
+async function religar() {
+  if (religar.feito || !versaoExtensao() || !lembrada()) return; religar.feito = true;
+  const r = await pedirComplemento("ligar");
+  if (r.ok && r.ligado) aplicarInteracao(true); else lembrarInteracao(false);
+}
+document.addEventListener("gti-interacao-pronto", religar); religar();
+// voltou pelo historico (pagina guardada): a extensao ja desligou esta aba; a tela acompanha
+addEventListener("pageshow", e => { if (e.persisted && interacao) { interacao = false; mostrarInteracao(); religar.feito = false; religar(); } });
 document.addEventListener("keydown", e => {
   if (e.key === "Escape") { if ([...document.querySelectorAll(".modal")].some(m => !m.classList.contains("hidden"))) fecharModais(); else voltar(); }
   if ((e.key === "f" || e.key === "F") && !$("#display").classList.contains("hidden")) telaCheia();

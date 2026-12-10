@@ -217,8 +217,14 @@ const U = require("./public/util.js");
     assert.strictEqual(zb.readUInt16LE(o + 8), 0); assert.strictEqual(zlib.crc32(dados), zb.readUInt32LE(o + 14), nome);
     noZip[nome] = dados; o += 30 + nl + xl + tam;
   }
-  for (const n of fs.readdirSync(path.join(__dirname, "complemento"))) assert.ok(noZip[n] && noZip[n].equals(fs.readFileSync(path.join(__dirname, "complemento", n))), n);
-  assert.strictEqual(JSON.parse(noZip["manifest.json"]).manifest_version, 3);
+  const arqs = fs.readdirSync(path.join(__dirname, "complemento"), {recursive: true}).filter(n => fs.statSync(path.join(__dirname, "complemento", n)).isFile());
+  assert.ok(arqs.includes(path.join("icones", "128.png")));
+  assert.deepStrictEqual(Object.keys(noZip).sort(), arqs.map(n => n.split(path.sep).join("/")).sort());
+  for (const n of arqs) assert.ok(noZip[n.split(path.sep).join("/")].equals(fs.readFileSync(path.join(__dirname, "complemento", n))), n);
+  const manif = JSON.parse(noZip["manifest.json"]);
+  assert.strictEqual(manif.manifest_version, 3);
+  // o painel compara a versao instalada com a servida para avisar "extensao desatualizada"
+  assert.strictEqual((await (await fetch(url("/api/info"))).json()).extensao, manif.version);
   // arquivo estatico que cria sessao (Set-Cookie) nao vai para o cache compartilhado (a sessao iria para todas as TVs)
   await G("/public/build/sessao.js"); const sc2 = await G("/public/build/sessao.js");
   assert.strictEqual(comCookie, 2); assert.strictEqual(sc2.headers.get("x-proxy-cache"), null);
