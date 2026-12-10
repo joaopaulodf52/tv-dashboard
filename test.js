@@ -67,7 +67,25 @@ const U = require("./public/util.js");
   // vertical (TV em pe): 1 a 3 areas empilhadas; 4 areas nao tem versao vertical; divY2 so nas 3 empilhadas e abaixo de divY
   const v3 = U.normalizar({layout: 3, tela: {vertical: true, resolucao: "1080x1920", divY: .3, divY2: .7}});
   assert.deepStrictEqual(v3.tela, {resolucao: "1080x1920", ajuste: "conter", vertical: true, divY: .3, divY2: .7});
-  assert.strictEqual(U.normalizar({layout: 4, tela: {vertical: true}}).tela.vertical, undefined);
+  assert.strictEqual(U.normalizar({layout: 5, tela: {vertical: true}}).tela.vertical, true);
+  assert.strictEqual(U.normalizar({layout: 7, tela: {vertical: true}}).layout, 4);   // no maximo 6 areas
+  // formas (variacoes de cada numero de areas): a escolhida fica se combina com o numero e a orientacao; a padrao nao e gravada
+  for (const [id, f] of Object.entries(U.FORMAS)) {
+    let n = 0; (function conta(no) { if (!no) n++; else { assert.strictEqual(no.f.length, no.k.length + 1, id); no.f.forEach(conta); } })(f.arv);
+    assert.strictEqual(n, f.n, `${id}: numero de areas da arvore`);
+    const t = U.normalizar({layout: f.n, tela: {vertical: !!f.v || undefined, forma: id}});
+    assert.strictEqual(U.formaDe(t), id, id); assert.strictEqual(t.quadrants.length, 6);
+  }
+  assert.strictEqual(U.normalizar({layout: 3, tela: {forma: "h3"}}).tela.forma, undefined);          // padrao: nao grava
+  assert.strictEqual(U.normalizar({layout: 3, tela: {forma: "h4l"}}).tela.forma, undefined);         // forma de 4 areas com 3: cai
+  assert.strictEqual(U.normalizar({layout: 3, tela: {forma: "v3t"}}).tela.forma, undefined);         // forma em pe sem vertical: cai
+  assert.strictEqual(U.normalizar({layout: 3, tela: {forma: "__proto__"}}).tela.forma, undefined);
+  assert.strictEqual(U.formaDe({layout: 4, tela: {vertical: true}}), "v4g");
+  // divisorias: so as da forma; tres colunas com a 2a antes da 1a cai a 2a
+  const c3 = U.normalizar({layout: 3, tela: {forma: "h3c", divX: .5, divX2: .55, divY: .3}}).tela;
+  assert.strictEqual(c3.divX, .5); assert.strictEqual(c3.divX2, undefined); assert.strictEqual(c3.divY, undefined);
+  assert.deepStrictEqual(U.divisorias("h4").grupos, [["divY"], ["divX"]]);   // grade: a mesma divisoria nas duas linhas
+  assert.strictEqual(U.normalizar({layout: 1, tela: {divX: .3}}).tela.divX, undefined);   // tela inteira nao tem divisoria
   assert.strictEqual(U.normalizar({layout: 2, tela: {vertical: true, divY2: .7}}).tela.divY2, undefined);
   assert.strictEqual(U.normalizar({layout: 3, tela: {vertical: true, divY: .6, divY2: .65}}).tela.divY2, undefined);   // cruzaria a 1a
   assert.strictEqual(U.normalizar({layout: 3, tela: {vertical: true, divY2: 0.433}}).tela.divY2, 0.433);   // arrasto no limite (1/3 + 0,1) fica
@@ -76,7 +94,7 @@ const U = require("./public/util.js");
   assert.deepStrictEqual(salvo.tela, {resolucao: "3840x2160", ajuste: "esticar"});
   assert.strictEqual(U.normalizar({tela: {resolucao: "999x1", ajuste: "x"}}).tela.resolucao, "auto");
   assert.deepStrictEqual(U.normalizar({tela: {divX: 0.3333, divY: 2}}).tela, {resolucao: "auto", ajuste: "conter", divX: 0.333});  // divisoria; fora de 0,1-0,9 cai
-  assert.strictEqual(salvo.quadrants.length, 4);                 // sempre 4 areas
+  assert.strictEqual(salvo.quadrants.length, 6);                 // sempre 6 areas (o maximo das formas)
   assert.deepStrictEqual(salvo.quadrants[0].links[0], {title: "Zabbix", url: "http://10.0.0.1/", duration: 5, zoom: 100});  // minimo 5 s
   assert.strictEqual(salvo.quadrants[0].links[1].duration, 30);
   assert.strictEqual(U.normalizar({quadrants: [{links: [{url: "http://a/", zoom: 9999}]}]}).quadrants[0].links[0].zoom, 400);

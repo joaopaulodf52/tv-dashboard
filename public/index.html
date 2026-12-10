@@ -41,17 +41,23 @@ button{cursor:pointer;border:0;background:none}
 .btn.sm{height:34px;padding:0 12px;font-size:13px}
 .wrap{max-width:1280px;margin:0 auto;padding:32px}
 .sec{margin-bottom:34px}.sec>h2{font-size:13px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.09em;margin-bottom:14px}
-.layouts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
-.layout{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px;text-align:left;transition:border-color var(--t),transform var(--t),background var(--t);box-shadow:var(--sh)}
+.layouts{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:12px}
+.fam{display:grid;grid-template-columns:96px minmax(0,1fr);gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.fam-n{font-size:13px;font-weight:650;color:var(--mut)}.grupo-l+.fam{border-top:0;padding-top:0}
+.layout{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px;text-align:left;transition:border-color var(--t),transform var(--t),background var(--t);box-shadow:var(--sh)}
 .layout:hover{border-color:var(--line2);transform:translateY(-2px)}
 .layout.on{border-color:var(--blue);background:linear-gradient(180deg,#4f8cff14,transparent 70%),var(--panel)}
-.mini{display:grid;gap:5px;aspect-ratio:16/9;margin-bottom:12px;padding:6px;background:var(--bg);border-radius:8px;border:1px solid var(--line)}
-.mini i{background:var(--panel3);border-radius:4px;transition:background var(--t)}.layout.on .mini i{background:#4f8cff66}
-.mini.mv{display:flex;justify-content:center}.mini.mv>div{display:grid;gap:4px;height:100%;aspect-ratio:9/16}
-.lv1{grid-template:1fr/1fr}.lv2{grid-template:1fr 1fr/1fr}.lv3{grid-template:repeat(3,1fr)/1fr}
-.grupo-l{margin:0 0 10px;font-size:12.5px;font-weight:600;color:var(--mut)}.layouts+.grupo-l{margin-top:22px}
-.l1{grid-template:1fr/1fr}.l2{grid-template:1fr/1fr 1fr}.l3{grid-template:1fr 1fr/1fr 1fr}.l3 i:first-child{grid-row:span 2}.l4{grid-template:1fr 1fr/1fr 1fr}
-.layout b{display:block;font-size:14.5px}.layout span{font-size:12.5px;color:var(--mut)}
+.mini{display:flex;aspect-ratio:16/9;margin-bottom:10px;padding:6px;background:var(--bg);border-radius:8px;border:1px solid var(--line)}
+.mini i{flex:1 1 0;min-width:0;min-height:0;background:var(--panel3);border-radius:4px;transition:background var(--t)}.layout.on .mini i{background:#4f8cff66}
+.mini .sp{display:flex;gap:4px;flex:1 1 0;min-width:0;min-height:0}.mini .sp.r{flex-direction:column}.mini>.sp,.mini>i{flex:1}
+.mini.mv{justify-content:center}.mini.mv>*{flex:none;height:100%;aspect-ratio:9/16}
+/* posicao da area na tela, no titulo de cada area */
+.pos{display:flex;width:38px;aspect-ratio:16/9;padding:2px;border-radius:4px;background:var(--bg);border:1px solid var(--line);flex:none}
+.pos.mv{width:auto;height:30px;aspect-ratio:9/16}.pos .sp{gap:2px}.pos i{border-radius:2px}.pos i.eu{background:var(--blue)}
+.pos .sp{display:flex;flex:1 1 0;min-width:0;min-height:0}.pos .sp.r{flex-direction:column}.pos>*{flex:1}
+.pos i{flex:1 1 0;min-width:0;min-height:0;background:var(--panel3)}
+.grupo-l{margin:0 0 10px;font-size:12.5px;font-weight:600;color:var(--mut)}.fam+.grupo-l{margin-top:22px}
+.layout b{display:block;font-size:13px;font-weight:600;line-height:1.3}.layout span{font-size:12.5px;color:var(--mut)}
 /* enquadramento */
 .enq{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;box-shadow:var(--sh)}
@@ -129,9 +135,10 @@ input.bad{border-color:var(--red)}
 
 /* ---------- exibicao ---------- */
 #display{position:fixed;inset:0;background:#000;display:grid;gap:4px;padding:4px}
-#display.g1{grid-template:1fr/1fr}#display.g2{grid-template:1fr/1fr 1fr}
-#display.g3{grid-template:1fr 1fr/1.25fr 1fr}#display.g3 .cell:first-child{grid-row:span 2}#display.g4{grid-template:1fr 1fr/1fr 1fr}
-#display.v2{grid-template:1fr 1fr/1fr}#display.v3{grid-template:repeat(3,1fr)/1fr}
+/* areas: linhas e colunas aninhadas (formas em util.js); o tamanho de cada uma vem das divisorias (flex-grow) */
+#display>*{grid-area:1/1}
+.sp{display:flex;gap:4px;position:relative;min-width:0;min-height:0}.sp.r{flex-direction:column}
+.sp>.cell,.sp>.sp{flex:1 1 0}
 #display.g1{padding:0}
 .cell{position:relative;overflow:hidden;border-radius:8px;background:#05070b;min-width:0;min-height:0}
 #display.g1 .cell{border-radius:0}
@@ -159,10 +166,9 @@ input.bad{border-color:var(--red)}
 .divi{position:absolute;z-index:4;opacity:0;transition:opacity .25s ease;touch-action:none}
 .divi::after{content:"";position:absolute;border-radius:3px;background:#4f8cffaa;transition:background var(--t)}
 .divi:hover::after,#display.arrastando .divi::after{background:var(--blue)}
-.divi.v{top:0;bottom:0;width:16px;margin-left:-8px;left:calc(6px + (100% - 12px) * var(--x));cursor:col-resize}.divi.v::after{top:0;bottom:0;left:6px;width:4px}
-.divi.h{left:0;right:0;height:16px;margin-top:-8px;top:calc(6px + (100% - 12px) * var(--y));cursor:row-resize}.divi.h::after{left:0;right:0;top:6px;height:4px}
-#display.g3 .divi.h{left:calc(8px + (100% - 12px) * var(--x))}
-.divi.h.h2{top:calc(6px + (100% - 12px) * var(--y2))}
+/* no meio do vao entre duas areas do mesmo no: (tamanho sem os vaos) x posicao + vaos antes + meio vao (--g, em px) */
+.divi.v{top:0;bottom:0;width:16px;margin-left:-8px;left:calc((100% - var(--n) * 4px) * var(--p) + var(--g));cursor:col-resize}.divi.v::after{top:0;bottom:0;left:6px;width:4px}
+.divi.h{left:0;right:0;height:16px;margin-top:-8px;top:calc((100% - var(--n) * 4px) * var(--p) + var(--g));cursor:row-resize}.divi.h::after{left:0;right:0;top:6px;height:4px}
 #display.ativo .divi{opacity:1}#display.arrastando{cursor:col-resize}#display.arrastando iframe{pointer-events:none}
 .fab{position:fixed;top:16px;right:16px;z-index:10;display:flex;gap:8px;opacity:0;transition:opacity .25s ease;pointer-events:none}
 .fab button{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:rgba(17,23,34,.88);border:1px solid var(--line2);backdrop-filter:blur(8px);box-shadow:var(--sh);transition:background var(--t),transform var(--t)}
@@ -209,7 +215,8 @@ input.bad{border-color:var(--red)}
 #b-conta.on{color:var(--blue);border-color:var(--blue)}#b-conta.off{opacity:.55;border-style:dashed}
 #b-conta-t{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.brand{flex:none}.top{flex-wrap:wrap;row-gap:10px;justify-content:flex-end}
 .btn.ico-t{width:40px;padding:0;justify-content:center;font-size:12.5px;font-weight:700}
-@media (max-width:980px){.layouts{grid-template-columns:repeat(2,minmax(0,1fr))}.areas,.enq{grid-template-columns:1fr}.top{flex-wrap:wrap;padding:14px 16px}.wrap{padding:20px 16px}}
+@media (max-width:640px){.fam{grid-template-columns:1fr;gap:8px}}
+@media (max-width:980px){.layouts{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}.areas,.enq{grid-template-columns:1fr}.top{flex-wrap:wrap;padding:14px 16px}.wrap{padding:20px 16px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -360,9 +367,19 @@ input.bad{border-color:var(--red)}
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
-const NOMES = ["Uma área", "Duas áreas", "Três áreas", "Quatro áreas"];
-const SUB = ["Tela inteira", "Lado a lado", "1 grande + 2 empilhadas", "Grade 2 × 2"];
-const SUB_V = ["Tela inteira, em pé", "Uma sobre a outra", "Uma sobre a outra"];
+// desenho de uma forma (util.js) com <i> por area, em linhas e colunas aninhadas, nas proporcoes das divisorias
+// (pos: posicao de cada uma; padrao da forma) ; marca = indice da area destacada
+function desenhoForma(id, marca = -1, pos = k => divisorias(id).pad[k]) {
+  let n = 0;
+  const anda = (no, g) => {
+    const st = g === null ? "" : ` style="flex-grow:${Math.round(g * 1e4)}"`;   // a raiz ocupa a miniatura toda
+    if (!no) return `<i${st}${n++ === marca ? ' class="eu"' : ""}></i>`;
+    const ps = no.k.map(pos);
+    return `<div class="sp ${no.d}"${st}>${no.f.map((f, i) => anda(f, (ps[i] ?? 1) - (ps[i - 1] ?? 0))).join("")}</div>`;
+  };
+  return anda(FORMAS[id].arv, null);
+}
+const EXTENSO = ["", "Uma área", "Duas áreas", "Três áreas", "Quatro áreas", "Cinco áreas", "Seis áreas"];
 const RES = [["auto", "Tela da TV", "a resolução atual"], ["1280x720", "HD", "1280 × 720"], ["1920x1080", "Full HD", "1920 × 1080"],
              ["2560x1440", "QHD", "2560 × 1440"], ["3840x2160", "4K", "3840 × 2160"],
              ["1080x1920", "Full HD em pé", "1080 × 1920"], ["2160x3840", "4K em pé", "2160 × 3840"]];
@@ -474,12 +491,14 @@ function telaConfig() {
   desenharLayouts(); desenharEnquadramento(); desenharAreas();
 }
 
+// formas agrupadas por orientacao e, dentro dela, por numero de areas (uma linha para cada)
 function desenharLayouts() {
-  const vert = !!cfg.tela.vertical, on = (n, v) => cfg.layout === n && vert === v;
-  $("#layouts").innerHTML = `<p class="grupo-l">Horizontal</p><div class="layouts">` + [1, 2, 3, 4].map(n => `<button class="layout ${on(n, false) ? "on" : ""}" data-n="${n}" aria-pressed="${on(n, false)}">
-    <div class="mini l${n}">${"<i></i>".repeat(n)}</div><b>${NOMES[n - 1]}</b><span>${SUB[n - 1]}</span></button>`).join("")
-    + `</div><p class="grupo-l">Vertical: TV ou monitor em pé</p><div class="layouts">` + [1, 2, 3].map(n => `<button class="layout ${on(n, true) ? "on" : ""}" data-n="${n}" data-vertical="1" aria-pressed="${on(n, true)}">
-    <div class="mini mv"><div class="lv${n}">${"<i></i>".repeat(n)}</div></div><b>${NOMES[n - 1]}</b><span>${SUB_V[n - 1]}</span></button>`).join("") + `</div>`;
+  const atual = formaDe(cfg), formas = Object.entries(FORMAS);
+  const cartao = ([id, f]) => `<button class="layout ${id === atual ? "on" : ""}" data-forma="${id}" aria-pressed="${id === atual}" aria-label="${f.nome}: ${f.sub}">
+    <div class="mini ${f.v ? "mv" : ""}" aria-hidden="true">${desenhoForma(id)}</div><b>${f.sub}</b></button>`;
+  const grupo = v => [1, 2, 3, 4, 5, 6].map(n => formas.filter(([, f]) => !!f.v === v && f.n === n)).filter(l => l.length)
+    .map(l => `<div class="fam"><p class="fam-n">${EXTENSO[l[0][1].n]}</p><div class="layouts">${l.map(cartao).join("")}</div></div>`).join("");
+  $("#layouts").innerHTML = `<p class="grupo-l">Horizontal</p>${grupo(false)}<p class="grupo-l">Vertical: TV ou monitor em pé</p>${grupo(true)}`;
 }
 function desenharEnquadramento() {
   const seg = (lista, atual) => lista.map(([v, n, s]) => `<button data-v="${v}" class="${atual === v ? "on" : ""}" aria-pressed="${atual === v}">${n}<small>${s}</small></button>`).join("");
@@ -538,7 +557,7 @@ function etiquetas(url) {
 function desenharAreas() {
   const varias = cfg.layout > 1;
   $("#areas").innerHTML = cfg.quadrants.slice(0, cfg.layout).map((q, a) => `<article class="area" data-area="${a}">
-    <div class="area-h">${varias ? `<span class="ico pega" draggable="true" data-arrasta="area" title="Arraste até outra área para trocar o conteúdo das duas">${ICO.pega}</span>` : ""}<span class="num">${a + 1}</span><h3>Área ${a + 1}</h3><small>${q.links.length} ${q.links.length === 1 ? "item" : "itens"}</small></div>
+    <div class="area-h">${varias ? `<span class="ico pega" draggable="true" data-arrasta="area" title="Arraste até outra área para trocar o conteúdo das duas">${ICO.pega}</span>` : ""}<span class="num">${a + 1}</span>${varias ? `<span class="pos ${cfg.tela.vertical ? "mv" : ""}" title="Posição na tela" aria-hidden="true">${desenhoForma(formaDe(cfg), a, k => cfg.tela[k] ?? divisorias(formaDe(cfg)).pad[k])}</span>` : ""}<h3>Área ${a + 1}</h3><small>${q.links.length} ${q.links.length === 1 ? "item" : "itens"}</small></div>
     <div class="links">${q.links.length ? q.links.map((l, i) => `<div class="link" data-a="${a}" data-i="${i}">
         <div class="f"><label>Nome (opcional)</label><input data-k="title" value="${esc(l.title)}" placeholder="Ex.: Zabbix"></div>
         <div class="f"><label>Tempo na tela</label><input data-k="duration" value="${mostrarTempo(l.duration)}" placeholder="30s, 5m, 1:30" title="Aceita 30, 30s, 5m, 1h30m ou 1:30 (mínimo 5 s)"></div>
@@ -555,10 +574,10 @@ function desenharAreas() {
 
 $("#layouts").addEventListener("click", e => {
   const b = e.target.closest(".layout"); if (!b) return;
-  const v = !!b.dataset.vertical;
-  if (v !== !!cfg.tela.vertical) for (const k of ["divX", "divY", "divY2"]) delete cfg.tela[k];   // trocou a orientacao: divisorias voltam ao padrao
-  if (v) cfg.tela.vertical = true; else { delete cfg.tela.vertical; if (EM_PE.includes(cfg.tela.resolucao)) cfg.tela.resolucao = "auto"; }
-  cfg.layout = Number(b.dataset.n); desenharLayouts(); desenharEnquadramento(); desenharAreas();
+  const id = b.dataset.forma, f = FORMAS[id];
+  if (id !== formaDe(cfg)) for (const k of Object.keys(cfg.tela)) if (/^div/.test(k)) delete cfg.tela[k];   // outra forma: divisorias voltam ao padrao
+  if (f.v) cfg.tela.vertical = true; else { delete cfg.tela.vertical; if (EM_PE.includes(cfg.tela.resolucao)) cfg.tela.resolucao = "auto"; }
+  cfg.layout = f.n; cfg.tela.forma = id; cfg = normalizar(cfg); desenharLayouts(); desenharEnquadramento(); desenharAreas();
 });
 $("#areas").addEventListener("input", e => {
   const inp = e.target, row = inp.closest(".link"); if (!row) return;
@@ -939,55 +958,56 @@ function criarArea(cell, links) {
 function telaExibicao() {
   pararExibicao(); observador.disconnect();
   $("#settings").classList.add("hidden"); fecharModais();
-  const d = $("#display"), vert = cfg.tela.vertical && cfg.layout > 1;
-  d.className = `${vert ? "v" : "g"}${cfg.layout} ${cfg.tela.ajuste}`; d.removeAttribute("style");
+  const d = $("#display");
+  d.className = `${cfg.layout === 1 ? "g1" : "multi"} ${cfg.tela.ajuste}`; d.removeAttribute("style");
   $("#fab").classList.remove("hidden"); $("#vigia").classList.remove("hidden");
-  cfg.quadrants.slice(0, cfg.layout).forEach(q => {
-    const links = q.links.filter(l => urlOk(l.url)), cell = document.createElement("div");
-    cell.className = "cell"; d.appendChild(cell);
-    if (!links.length) { cell.innerHTML = `<div class="ph">${ICO.vazio}<span>Área sem conteúdo</span></div>`; return; }
-    areas.push(criarArea(cell, links));
-  });
-  const divi = (c, k) => `<div class="divi ${c}" data-k="${k}" title="Arraste para mudar o tamanho"></div>`;
-  if (vert) d.insertAdjacentHTML("beforeend", divi("h", "divY") + (cfg.layout === 3 ? divi("h h2", "divY2") : ""));
-  else if (cfg.layout > 1) d.insertAdjacentHTML("beforeend", divi("v", "divX") + (cfg.layout > 2 ? divi("h", "divY") : ""));
+  // linhas e colunas da forma; cada no recebe as suas divisorias (arrastaveis) entre os filhos
+  let n = 0;
+  const monta = (no, pai) => {
+    if (!no) {
+      const q = cfg.quadrants[n++], links = q.links.filter(l => urlOk(l.url)), cell = document.createElement("div");
+      cell.className = "cell"; pai.appendChild(cell);
+      if (!links.length) cell.innerHTML = `<div class="ph">${ICO.vazio}<span>Área sem conteúdo</span></div>`;
+      else areas.push(criarArea(cell, links));
+      return;
+    }
+    const sp = document.createElement("div"); sp.className = "sp " + no.d; sp.dataset.k = no.k.join(); pai.appendChild(sp);
+    no.f.forEach(f => monta(f, sp));
+    no.k.forEach((k, j) => sp.insertAdjacentHTML("beforeend", `<div class="divi ${no.d === "c" ? "v" : "h"}" data-k="${k}" data-j="${j}" style="--n:${no.k.length};--g:${j * 4 + 2}px" title="Arraste para mudar o tamanho"></div>`));
+  };
+  monta(FORMAS[formaDe(cfg)].arv, d);
   aplicarDivisao();
   prenderTela();
 }
 
-// tamanho das areas: fracao da largura (divX) e da altura (divY) do #display; padrao do layout quando nao arrastou
+// tamanho das areas: em cada no, as divisorias sao a fracao acumulada da largura (colunas) ou altura (linhas) dele;
+// a posicao padrao da forma quando nao arrastou
+const posDiv = k => cfg.tela[k] ?? divisorias(formaDe(cfg)).pad[k];
 function aplicarDivisao() {
-  const d = $("#display"), n = cfg.layout; if (n === 1) return;
-  if (cfg.tela.vertical) {   // em pe: so linhas; 3 areas tem duas divisorias (divY e divY2)
-    const y = cfg.tela.divY ?? (n === 3 ? 1 / 3 : .5), y2 = cfg.tela.divY2 ?? 2 / 3;
-    d.style.gridTemplateRows = n === 3 ? `${y}fr ${y2 - y}fr ${1 - y2}fr` : `${y}fr ${1 - y}fr`;
-    d.style.setProperty("--y", y); d.style.setProperty("--y2", y2);
-    return;
-  }
-  const x = cfg.tela.divX ?? (n === 3 ? 1.25 / 2.25 : .5), y = cfg.tela.divY ?? .5;
-  d.style.gridTemplateColumns = `${x}fr ${1 - x}fr`; d.style.setProperty("--x", x);
-  if (n > 2) { d.style.gridTemplateRows = `${y}fr ${1 - y}fr`; d.style.setProperty("--y", y); }
+  $("#display").querySelectorAll(".sp").forEach(sp => {
+    const ps = sp.dataset.k.split(",").map(posDiv), filhos = [...sp.children].filter(x => !x.classList.contains("divi"));
+    filhos.forEach((x, i) => { x.style.flexGrow = Math.round(((ps[i] ?? 1) - (ps[i - 1] ?? 0)) * 1e4); });   // inteiros: soma < 1 deixaria sobra
+    sp.querySelectorAll(":scope>.divi").forEach(h => h.style.setProperty("--p", ps[h.dataset.j]));
+  });
 }
 const salvarDivisao = () => salvar("display").catch(e => toast("Não salvou: " + e.message, "err"));
 $("#display").addEventListener("pointerdown", e => {
   const h = e.target.closest(".divi"); if (!h) return;
   e.preventDefault(); h.setPointerCapture(e.pointerId);
-  const d = $("#display"), r = d.getBoundingClientRect(), k = h.dataset.k;
+  const d = $("#display"), sp = h.parentElement, r = sp.getBoundingClientRect(), k = h.dataset.k, j = Number(h.dataset.j);
+  const chaves = sp.dataset.k.split(","), col = h.classList.contains("v"), vaos = (chaves.length) * 4;
   d.classList.add("arrastando"); d.style.cursor = getComputedStyle(h).cursor;  // iframes nao engolem o arrasto
   h.onpointermove = ev => {
-    const f = k === "divX" ? (ev.clientX - r.left - 6) / (r.width - 12) : (ev.clientY - r.top - 6) / (r.height - 12);
-    let v = Math.min(.9, Math.max(.1, f));
-    if (cfg.tela.vertical && cfg.layout === 3) {   // as duas divisorias nao se cruzam: cada area fica com 10% ou mais
-      if (k === "divY") v = Math.min(v, (cfg.tela.divY2 ?? 2 / 3) - .1);
-      if (k === "divY2") v = Math.max(v, (cfg.tela.divY ?? 1 / 3) + .1);
-    }
-    cfg.tela[k] = Math.round(v * 1000) / 1000; aplicarDivisao(); acordar();
+    const f = col ? (ev.clientX - r.left - j * 4 - 2) / (r.width - vaos) : (ev.clientY - r.top - j * 4 - 2) / (r.height - vaos);
+    // de 0,1 a 0,9 e sem cruzar as vizinhas do mesmo no: cada area fica com 10% ou mais
+    const min = Math.max(.1, j ? posDiv(chaves[j - 1]) + .1 : 0), max = Math.min(.9, j < chaves.length - 1 ? posDiv(chaves[j + 1]) - .1 : 1);
+    cfg.tela[k] = Math.round(Math.min(max, Math.max(min, f)) * 1000) / 1000; aplicarDivisao(); acordar();
   };
   h.onpointerup = h.onpointercancel = () => { h.onpointermove = h.onpointerup = h.onpointercancel = null; d.classList.remove("arrastando"); d.style.cursor = ""; salvarDivisao(); };
 });
 $("#display").addEventListener("dblclick", e => {
   const h = e.target.closest(".divi"); if (!h) return;
-  delete cfg.tela[h.dataset.k]; $("#display").style.gridTemplateColumns = $("#display").style.gridTemplateRows = ""; aplicarDivisao(); salvarDivisao();
+  delete cfg.tela[h.dataset.k]; aplicarDivisao(); salvarDivisao();
 });
 
 // Digitar dentro de uma area (login): com o foco dentro de um iframe, aquela area pausa a rotacao.
